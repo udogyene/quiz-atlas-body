@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz Atlas Body</title>
+<style>
+:root { --glass: rgba(12, 17, 27, 0.84); --edge: rgba(190, 210, 255, 0.16); --ink: #edf1f7; --muted: #98a4b8; --pick: #ffc94d; --right: #8fd6ff;
+  --font-display: "Arial Narrow", system-ui, sans-serif; --font-body: system-ui, sans-serif; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: #04060c; color: var(--ink); font: 15px/1.45 var(--font-body); }
+a { color: var(--right); }
+#play, #stage, #overlay { position: absolute; inset: 0; overflow: hidden; }
+#overlay { pointer-events: none; }
+.view { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+.view.dragging { cursor: grabbing; }
+.view.pointing { cursor: pointer; }
+.label { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: 4px; background: rgba(5, 8, 14, 0.74); font-size: 13px; white-space: nowrap; }
+button, select { min-height: 40px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--glass); color: var(--ink); font: 600 14px/1.1 var(--font-body); cursor: pointer; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--pick); outline-offset: 2px; }
+button[aria-pressed="true"], #unlock, #posechip { border-color: var(--pick); color: var(--pick); }
+#top { position: absolute; left: 0; right: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 16px 0; pointer-events: none; }
+#top > * { pointer-events: auto; width: 100%; max-width: 680px; }
+#xbar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 6px 12px; border: 1px solid var(--edge); border-radius: 10px; background: var(--glass); }
+#xbar label { display: inline-flex; gap: 6px; align-items: center; min-height: 32px; }
+#hud { height: 0; }
+#dock { padding: 10px 14px; border: 1px solid var(--edge); border-radius: 10px; background: var(--glass); }
+#dock p { margin: 4px 0 0; }
+#dock strong { color: var(--pick); font-size: 18px; }
+#stats { color: var(--muted); margin-left: 10px; font-size: 13px; }
+#also button { margin: 8px 6px 0 0; min-height: 32px; }
+#jump { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; gap: 5px; width: min(640px, calc(100% - 160px)); }
+#jump button { flex: 1 1 0; min-width: 0; padding: 0 2px; font-size: 12px; white-space: normal; }
+#zoom { position: absolute; right: 16px; bottom: 40px; display: flex; flex-direction: column; gap: 6px; }
+#zoom button { width: 40px; padding: 0; font-size: 20px; }
+#xray, #peel { position: absolute; right: 16px; bottom: 136px; }
+#front { position: absolute; right: 70px; bottom: 90px; }
+#unlock, #posechip { position: absolute; left: 16px; bottom: 96px; white-space: pre; }
+#posechip small { display: block; }
+#posechip.gone { opacity: 0; }
+#xray.stacked, #unlock.stacked { bottom: 188px; }
+#play.inside #jump, #play.inside #peel, #play.inside #xray, #play.inside #unlock, #play.inside #posechip { visibility: hidden; }
+#credits { position: absolute; left: 16px; right: 16px; bottom: 8px; margin: 0; font-size: 11.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="play">
+  <div id="stage"><div id="overlay"></div></div>
+  <div id="top">
+    <header id="hud"></header>
+    <nav id="xbar" aria-label="Layers and poses"></nav>
+    <section id="dock" aria-live="polite"><strong id="name">Loading the body…</strong><span id="stats"></span><p id="text"></p><div id="also"></div></section>
+    <input id="guess" type="text" hidden>
+  </div>
+  <div id="jump"></div>
+  <div id="zoom"><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="zoom-out" type="button" aria-label="Zoom out">−</button></div>
+  <p id="credits">Adapted from Z-Anatomy (CC BY-SA 4.0) and BodyParts3D, © The Database Center for Life Science · cranial nerves: University of Dundee, CAHID (CC BY 4.0) · opened kidney: Human Reference Atlas (CC BY 4.0). This work: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+</div>
+<script src="body.js"></script>
+<script src="viewer.js"></script>
+</body>
+</html>
