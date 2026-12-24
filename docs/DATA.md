@@ -179,6 +179,55 @@ Where the models come from and how they are made. "The page" is Quiz Atlas (http
   valve, the great vessels and which chamber a piece of the wall is part of. Chosen here: where one
   chamber's wall ends and the next begins, and the septum (the muscle with the left ventricle on one
   side and the right one on the other, below the roots of the great vessels).
+- The heart's beat (`npm run beat`, `build/build-beat.mjs`, after `npm run inside`; it reads
+  `public/inside-heart.json` and writes the motion into it: 261 KB of its 941). The shapes are real, **the motion is
+  modelled**. The data's own shape, all four valves shut, is taken as the moment the ventricles begin to
+  contract. Three deformations of space on a lattice of 5 mm (contraction, twist, the last filling) move every part
+  by where it lies, so the cut faces, the glass front and the coronaries cannot part (0.012 mm at most where parts
+  meet); the valves' flaps and cords and the papillary muscles have ways of their own. `src/body/heartbeat.js` is the beat in
+  time, `src/body/motion.js` moves the parts and knows nothing of hearts: another organ brings shapes in its file and a course.
+  Against measurements (read as search extracts, not whole papers):
+  the base comes down 13.5 to 23 mm (209 adults by MRI: 13 to 17 on the left, 26 at the tricuspid ring, 23 in
+  another set); the twist is 4 degrees one way at the base and 7.5 the other at the tip (4.1 and 7.5 in eight adults); the muscle keeps
+  its volume to 6%; the whole heart shrinks by 9% (8.2, 4.8 to 10.6, in eight); the left ventricle empties by 54%
+  (58 ± 5 in men); the inlet rings narrow by 6% across (area 11 ± 8%). **Off**: the right ventricle empties by only 35%, and the
+  left wall thickens by 34 to 41% where MRI has 64 to 79. Timing by the rate: Weissler's lines for the
+  ejection (413 - 1.7 x rate ms) and what comes before it (131 - 0.4 x rate), the filling and the atria's beat 18 and
+  16% shorter when the rate doubles (Chung and others 2004), the aortic valve opening in 29 ms and shutting in 42;
+  two fifths of the twist undone before the inlet valves open. The time the pressure takes to fall (75 ms at rest) and the
+  arteries' swelling (0.9 mm) are chosen here, without a source.
+- The heart's valves: the source has all three pockets of the aortic and the pulmonary valve, but one of the mitral's two flaps and
+  two of the tricuspid's three, the front ones left off (Z-Anatomy the same). The mitral's front flap is the Human
+  Reference Atlas' (the man's heart, `VH_Male/v1.2/VH_M_Heart.glb`; its corners lie at 50 and 235 degrees round the ring,
+  ours at 43 and 227): cut from its valve along the slit, scaled to 0.75, lengthened to twice at the corners, and
+  swung shut until it meets the back flap. The tricuspid's third flap is the same heart's (its corners at 50 and 172
+  degrees, ours at 85 and 245), scaled to 0.70; but it had to be lengthened to some 2.5 times in its middle, since the two flaps here leave more
+  than half of the opening to it: its outline is the least measured shape in the heart. Shut, the valve leaves 4 to 6 mm² of 1,000
+  open. Neither flap has cords there, so they get none; both are drawn as a pale film (`from` in the file).
+  At full squeeze some flap edges dip 2 to 3 mm into the wall.
+- The great arteries' ends: the source's pulmonary trunk stops 1 to 2.5 mm above its valve and
+  its aorta ends in a ring some 6 mm off its own. `build-beat.mjs` bends the last 24 mm of each onto the valve (the end
+  itself by 4 to 7 mm and by 2 to 9), round the pockets and 3 mm below their rims. When the valves open only the pockets'
+  inner leaves move, each as one even sheet; the outer ones are the artery's wall.
+- The great vessels, each one surface (`build/heart-vessels.mjs`, used by `build-beat.mjs`): in the source they are tubes that end on each
+  other with gaps of up to 0.3 mm (2 mm in the pulmonary trunk), a right pulmonary artery pushed through the trunk's wall,
+  and veins that stop inside the atria's openings or short of them. Ends that lie on each other now share their corners; the trunk and its branch are one surface,
+  rounded where they meet (a union by Manifold, `manifold-3d`); each vein widens over its last 5 mm onto the rim of its opening. The veins from the lungs are cut off
+  short in the source, some before they are out of the atrium: the left ones are moved out along their opening by 5 mm and the
+  right lower ones by 11, so that they show. One stub that lay inside its neighbour (left upper) is left out.
+- Vessels and walls off each other (the same file, `apart`): in the source the upper vena cava lay 2.4 mm inside the aorta, the pulmonary
+  trunk 3.2, the right atrium's wall 5 and the left one's 7, inside one or the other. The softer gives way until there is
+  0.6 mm of room, as it would in life: the trunk to the aorta (moved by up to 4.5 mm), the atria and the veins to both (the upper vena cava by 5,
+  the right atrium's wall by 4 to 6, at one point 9), what lies beside a pushed place going along, so that nothing opens or folds. Beside the pulmonary valve, where the trunk is held, the aorta is dented instead. The
+  arteries' swelling with the beat stops where they lie against something. The body's closed heart (`organs.json`) still has the source's own.
+- `npm run heart-check` (`build/heart-check.mjs`, five seconds) measures it: every pair of parts at six moments of the beat, how deep
+  one lies in the other, and every open end. It fails if a great vessel is more than 1 mm inside another or in an atrium, or has a hole. Listed but not counted: valves in
+  their arteries, the arteries' roots in the ventricles' walls (1.4 and 3.6 mm), the veins' feet in the rims they stand on. `ALL=1` lists the
+  small vessels and the valves too. It says nothing about how a thing looks: look at pictures as well.
+- The papillary muscles: the root goes just as the wall it is in, the tip with its cords; what is between
+  thickens by at most 1.3 mm, so they lose volume at full squeeze. They used to thicken at the root too, and the front one of the
+  right ventricle came 0.7 mm out through its thin wall; the build now warns if any
+  comes out.
 - The lungs, liver and pancreas: Z-Anatomy's lobes, bronchi by segment and the first branches of the
   pulmonary vessels; the eight segments of the liver with the vessels and the duct at its gate
   (their branches inside it are not in the source); the pancreas with both ducts, and the duodenum.
@@ -198,7 +247,7 @@ Where the models come from and how they are made. "The page" is Quiz Atlas (http
   made from the Visible Human. The page credits it while the kidney is open. Clone it into
   `data/hra` with `git clone --depth 1 --filter=blob:none --no-checkout`, then `git checkout HEAD --
   VH_Male/v1.2/VH_M_Kidney_L.glb VH_Male/v1.2/VH_M_Ureter_L.glb
-  VH_Male/v1.2/VH_M_Blood_Vasculature_Kidney.glb`. It also has an eye in about 23 layers, lungs, a liver with
+  VH_Male/v1.2/VH_M_Blood_Vasculature_Kidney.glb VH_Male/v1.2/VH_M_Heart.glb`. It also has an eye in about 23 layers, lungs, a liver with
   ducts and vessels, a pancreas, a bladder and a heart.
 - Figures and facts: from the sources named beside them in `src/body/inside-parts.js` (StatPearls,
   Webvision, Radiopaedia and others, read through a web search on 2026-12-22); what could not be confirmed was left out. The rest is standard anatomy.

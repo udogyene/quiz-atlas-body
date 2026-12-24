@@ -36,6 +36,13 @@ button[aria-pressed="true"], #unlock, #posechip { border-color: var(--pick); col
 #zoom button { width: 40px; padding: 0; font-size: 20px; }
 #xray, #peel { position: absolute; right: 16px; bottom: 136px; }
 #front { position: absolute; right: 70px; bottom: 90px; }
+/* the controls of an opened organ that moves (src/body/motion-bar.js) */
+#motion { position: absolute; left: 16px; bottom: 90px; width: min(420px, calc(100% - 260px)); }
+#motion-row, #motion-speeds { display: flex; gap: 6px; margin-top: 6px; }
+#motion-play svg { width: 18px; height: 18px; vertical-align: middle; }
+#motion-speeds small { display: block; font-size: 11px; }
+#motion-place { width: 100%; }
+#motion [hidden], #motion[hidden] { display: none; }
 #unlock, #posechip { position: absolute; left: 16px; bottom: 96px; white-space: pre; }
 #posechip small { display: block; }
 #posechip.gone { opacity: 0; }
@@ -55,7 +62,7 @@ button[aria-pressed="true"], #unlock, #posechip { border-color: var(--pick); col
   </div>
   <div id="jump"></div>
   <div id="zoom"><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="zoom-out" type="button" aria-label="Zoom out">−</button></div>
-  <p id="credits">Adapted from Z-Anatomy (CC BY-SA 4.0) and BodyParts3D, © The Database Center for Life Science · cranial nerves: University of Dundee, CAHID (CC BY 4.0) · opened kidney: Human Reference Atlas (CC BY 4.0). This work: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+  <p id="credits">Adapted from Z-Anatomy (CC BY-SA 4.0) and BodyParts3D, © The Database Center for Life Science · cranial nerves: University of Dundee, CAHID (CC BY 4.0) · opened kidney and the front flaps of the heart's inlet valves: Human Reference Atlas (CC BY 4.0). This work: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
 </div>
 <script src="body.js"></script>
 <script src="viewer.js"></script>

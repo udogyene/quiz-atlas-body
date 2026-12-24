@@ -16,6 +16,8 @@
     "inside": "node build/build-inside.mjs",
     "overlaps": "node build/overlaps.mjs",
     "untangle": "OUT=public node build/untangle.mjs",
+    "beat": "node build/build-beat.mjs",
+    "heart-check": "node --no-deprecation build/heart-check.mjs",
     "rig": "node build/build-rig.mjs && node build/build-strain.mjs"
   },
   "dependencies": {
@@ -24,6 +26,7 @@
     "draco3dgltf": "^1.5.9",
     "earcut": "^3.2.4",
     "esbuild": "^0.28.2",
+    "manifold-3d": "^4.0.0",
     "meshoptimizer": "^1.3.0",
     "three": "^0.187.0",
     "three-mesh-bvh": "^0.9.1"

@@ -66,9 +66,19 @@ function decode(records, frame) {
     // (`vn`: the vertices the part came with, which rig.json is matched against; the eyes' mesh,
     // made in code, has another count, and follows one joint as a whole)
     return { id: p.id, name: p.name, base: p.base, side: p.side, group: p.group, kind: p.kind, layer: p.layer || 0, front: !!p.front, smooth: !!p.n, geometry: g, vn: vc,
+      film: !!p.from, // from another body than the rest, and drawn so (inside.js, `filmMaterial`)
+      own: p.own || null, by: p.by || '', // how it moves of itself, and by which of the organ's shares (motion.js)
       at: p.at ? [(p.at[0] - frame.cx) / 1000, (p.at[2] - frame.fz) / 1000, (frame.cy - p.at[1]) / 1000] : null,
       rig: p.sj ? { joints: p.sj, packed: p.sw } : p.j === undefined ? null : { joint: p.j } };
   });
+}
+
+// How far each of n points goes in one of an organ's shapes (motion.js), in mm in the source's axes.
+export function unpackShifts(text, n, unit) {
+  const q = new Int16Array(n * 4), out = new Float32Array(n * 3);
+  MeshoptDecoder.decodeVertexBuffer(new Uint8Array(q.buffer), n, 8, bytes(text));
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) out[i * 3 + k] = q[i * 4 + k] * unit;
+  return out;
 }
 
 // The joints each vertex of a part follows, as three.js wants them for skinning: four joints
@@ -149,7 +159,11 @@ export function loadLayer(source) {
 const insides = {};
 export function loadInside(organ) {
   if (!insides[organ]) {
-    insides[organ] = Promise.all([loadSkeleton(), fetchJson(`inside-${organ}.json`)]).then(([s, records]) => decode(records, s.frame))
+    insides[organ] = Promise.all([loadSkeleton(), fetchJson(`inside-${organ}.json`)]).then(([s, records]) => {
+      const parts = decode(records, s.frame);
+      if (records[0].motion) parts.motion = { ...records[0].motion, frame: s.frame }; // (an organ that moves: motion.js)
+      return parts;
+    })
       .catch((err) => { insides[organ] = null; throw err; });
   }
   return insides[organ];

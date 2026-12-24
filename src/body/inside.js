@@ -17,6 +17,7 @@ import {
 } from 'three';
 
 import { aimEyes, eyeMaterial, paintEye } from './eyes.js';
+import { createMotion } from './motion.js';
 
 const clamp01 = (t) => Math.min(1, Math.max(0, t));
 const ease = (t) => t * t * (3 - 2 * t);
@@ -53,6 +54,19 @@ function clearMaterial(color, glass, face, edge, front, dull) {
       gl_FragColor.a = max( gl_FragColor.a, smoothstep( 0.75, 1.0, min( gl_FragColor.r, gl_FragColor.b ) ) * 0.9 )${front === 'cut' ? ' * glass' : front ? ' * mix( 1.0, 0.4, glass )' : ''};`);
   };
   mat.customProgramCacheKey = () => 'clear' + (front || '');
+  return mat;
+}
+
+// A part from another heart than the rest (`film`: the front flap of the mitral valve): a thin film, so that what lies behind it, the opening itself, is seen as well.
+function filmMaterial(color, picked) {
+  const mat = new MeshStandardMaterial({ color, roughness: 0.55, metalness: 0, side: DoubleSide, transparent: true, depthWrite: false });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.filmFace = { value: new Vector2(picked ? 0.45 : 0.4, 0.94) };
+    shader.fragmentShader = 'uniform vec2 filmFace;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      float rim = 1.0 - abs( dot( normalize( normal ), normalize( vViewPosition ) ) );
+      gl_FragColor.a = mix( filmFace.x, filmFace.y, rim * rim );`);
+  };
+  mat.customProgramCacheKey = () => 'film';
   return mat;
 }
 
@@ -171,7 +185,7 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
   // A mesh's material: its part's tint, paler where it is cut, or the colour of a pick.
   function material(mesh, picked) {
     const u = mesh.userData;
-    const key = [picked ? 'pick' : u.item.tint, u.cut, u.front, u.item.vessel, u.item.glass, u.item.clear, u.item.paint].join();
+    const key = [picked ? 'pick' : u.item.tint, u.cut, u.film, u.front, u.item.vessel, u.item.glass, u.item.clear, u.item.paint].join();
     if (!cache.has(key)) {
       const color = new Color(picked ? pick : u.item.tint);
       if (u.cut) color.lerp(new Color(0xf2b9a6), picked ? 0.25 : organ.pale === undefined ? 0.42 : organ.pale);
@@ -179,6 +193,7 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
       const paint = u.item.paint && !u.cut ? [u.item.paint, picked ? 0.65 : 0] : null;
       let m;
       if (u.item.clear) m = clearMaterial(color, glass, ...(picked ? [Math.max(0.3, u.item.clear[0]), 0.8] : u.item.clear), u.cut ? 'cut' : u.front, u.item.dull);
+      else if (u.film) m = filmMaterial(color, picked);
       else if (u.front) m = frontMaterial(color, glass, face, edge, paint);
       else {
         m = new MeshStandardMaterial({ color, roughness: u.cut ? 0.75 : 0.5, metalness: 0, side: DoubleSide });
@@ -196,7 +211,7 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
     const item = items.find((it) => it.base === part.base);
     if (!item) { console.warn('inside: no part ' + part.base); continue; }
     const mesh = new Mesh(part.geometry);
-    mesh.userData = { part, item, cut: part.kind === 'cut', front: !!part.front };
+    mesh.userData = { part, item, cut: part.kind === 'cut', front: !!part.front, film: part.film };
     if (item.paint && part.at && !part.geometry.attributes.eye) { // where each vertex is in the eye, in mm
       const p = part.geometry.attributes.position, e = new Float32Array(p.count * 3);
       for (let i = 0; i < e.length; i++) e[i] = (p.array[i] - part.at[i % 3]) * 1000;
@@ -206,10 +221,12 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
     // (What is clear inside is drawn before the front's depth is laid down, which would hide it; the
     // front's own clear parts after it.)
     // (See `settle`: closed, both halves are drawn together, as the one thing they then are.)
-    if (item.clear) mesh.renderOrder = part.front ? 3 : 0.5;
+    if (part.film) mesh.renderOrder = 0.6;
+    else if (item.clear) mesh.renderOrder = part.front ? 3 : 0.5;
     else if (mesh.userData.front) {
       const under = new Mesh(part.geometry, depthOnly);
       under.renderOrder = 1;
+      under.userData.of = mesh;
       mesh.renderOrder = 2;
       body.add(under);
     }
@@ -217,6 +234,11 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
     meshes.push(mesh);
     body.add(mesh);
   }
+  // An organ that moves (motion.js): what is drawn of a part more than once moves as one.
+  const motion = organ.motion && parts.motion ? createMotion(meshes, organ.motion) : null;
+  const follow = (copy, mesh) => { if (motion) copy.morphTargetInfluences = mesh.morphTargetInfluences; return copy; };
+  for (const m of body.children) if (m.userData.of) follow(m, m.userData.of);
+
   // The eye, closed, is the eye the body shows, whole and uncut (eyes.js); it fades as the model
   // under it opens. (Of its mesh of two eyes, the left one: the first half of its faces.)
   let cover = null;
@@ -247,7 +269,7 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
   let selected = null;
   function select(item) {
     spot.clear();
-    if (item) for (const m of item.meshes) if (!m.userData.front) { const copy = new Mesh(m.geometry, through); copy.renderOrder = 5; spot.add(copy); }
+    if (item) for (const m of item.meshes) if (!m.userData.front) { const copy = follow(new Mesh(m.geometry, through), m); copy.renderOrder = 5; spot.add(copy); }
     for (const it of [selected, item]) if (it) for (const m of it.meshes) m.material = material(m, it === item);
     selected = item;
     settle();
@@ -383,18 +405,18 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
   // What a ray meets: the first solid part, and the glass ones it went through on the way.
   function hits(ray) {
     const out = [];
-    for (const h of ray.intersectObjects(meshes, false)) {
+    for (const h of ray.intersectObjects(motion ? motion.now() : meshes, false)) {
       const u = h.object.userData;
       // (`through`: a part that a tap goes through though it is drawn: the vitreous fills the eye.)
       const see = (u.front && state.open > 0.5) || u.item.through || (u.item.clear && !u.item.firm && !u.cut);
-      if (!out.some((o) => o.item === u.item)) out.push({ item: u.item, part: u.item.meshes.indexOf(h.object), solid: !see });
+      if (!out.some((o) => o.item === u.item)) out.push({ item: u.item, part: u.item.meshes.indexOf(u.of || h.object), solid: !see });
       if (!see) break;
     }
     return out.sort((a, b) => b.solid - a.solid);
   }
 
   return {
-    organ, items, meshes, body, state, go, step, draw, hits, select, prepare,
+    organ, items, meshes, body, state, motion, go, step, draw, hits, select, prepare,
     get moving() { return Object.keys(moves).length > 0; },
     dispose() {
       gone = true;

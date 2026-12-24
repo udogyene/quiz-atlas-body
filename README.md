@@ -44,7 +44,8 @@ As their authors ask:
   muscles, the brain, the kidneys, the rectum, the skin, and most of the opened heart.
 - **"Cranial Nerves and Foramina"**, University of Dundee, CAHID, CC BY 4.0: the source of Z-Anatomy's cranial
   nerves.
-- **Human Reference Atlas**, HuBMAP, CC BY 4.0: the inside of the opened kidney.
+- **Human Reference Atlas**, HuBMAP, CC BY 4.0: the inside of the opened kidney, and the front flaps of the opened
+  heart's mitral and tricuspid valves.
 
 Z-Anatomy also lists two models under non-commercial licences, "Kidney" (Lissie Cowley) and "Anatomy of the
 Inner Ear" (University of Dundee School of Medicine). Neither is used here.
@@ -59,7 +60,12 @@ None of them has endorsed this work.
   were shifted and bent apart (`build/untangle.mjs`), and every point was given the joints it follows in a
   pose (`build/build-rig.mjs`).
 - **From BodyParts3D**: parts chosen, welded, simplified and packed; the same shifting apart and joints.
-- **From the Human Reference Atlas**: the kidney fitted to this body's, cut open, simplified.
+- **From the Human Reference Atlas**: the kidney fitted to this body's, cut open, simplified; one flap cut from the
+  heart's mitral valve and one from its tricuspid valve, each fitted to this heart's ring, stretched to meet the
+  other flaps, and shut.
+- **In the opened heart**: the ends of the aorta and the pulmonary trunk bent onto their valves; the great vessels' pieces joined
+  into one surface each, carried onto the atria's openings, and moved off each other and the atria where they overlapped
+  (`build/heart-vessels.mjs`); and the movement of every part in a beat, which is modelled, not measured (`build/build-beat.mjs`).
 - **Made here**: the eyes, the poses, the texts, the colours, the cut faces, the viewer and all the code.
 
 This is for learning, not for medical use.
@@ -67,4 +73,4 @@ This is for learning, not for medical use.
 ## Three.js and other libraries
 
 Not included; `npm install` fetches them under their own licences (three.js, meshoptimizer, three-mesh-bvh,
-glTF Transform, Earcut and esbuild: MIT or ISC; Draco: Apache 2.0).
+glTF Transform, Earcut and esbuild: MIT or ISC; Draco and Manifold: Apache 2.0).

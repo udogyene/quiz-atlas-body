@@ -17,8 +17,9 @@
 // `credit`: whose work it is, where that is not the Organs layer's own sources.
 // `asIs`: closed, it is the body's own; `crease`: how sharp an edge stays one (inside.js).
 // `side`: of a pair, the one that is opened. `room`: how much wider than the organ the view is;
-// `pale`: how much paler its cut faces are.
+// `pale`: how much paler its cut faces are. `motion`: how it moves in life (motion.js).
 import { itemsFor } from './nerves.js';
+import { heartbeat } from './heartbeat.js';
 
 const figures = (list) => (list || []).map(([label, value]) => ({ label, value }));
 const part = (id, name, base, tint, blurb, stats, more) => ({ id: 'in:' + id, name, base, tint, blurb, stats: figures(stats), ...more });
@@ -27,7 +28,9 @@ export const INSIDES = {
   heart: {
     the: 'the heart',
     title: 'Inside the heart',
-    blurb: 'Its front is glass now, and the muscle is cut through to show the four chambers. Tap a part to read about it; zoom out, or tap Body, to go back.',
+    credit: 'BodyParts3D © DBCLS, CC BY-SA 2.1 JP · Z-Anatomy: CC BY-SA · Front flaps of the inlet valves: Human Reference Atlas (HuBMAP), CC BY 4.0, fitted',
+    motion: heartbeat,
+    blurb: 'Its front is glass now, and the muscle is cut through to show the four chambers. The shapes are from real hearts; the beat is a model, not a scan. Press play to see it beat. Tap a part to read about it; zoom out, or tap Body, to go back.',
     look: [0.42, 0.22, 0.88],
     parts: [
       part('right-atrium', 'Right atrium', 'right atrium', 0xa2625c,
@@ -43,10 +46,10 @@ export const INSIDES = {
       part('septum', 'Interventricular septum', 'septum', 0xb8705c,
         'The wall of muscle between the two ventricles. It works mostly with the left one, bulging toward the right. The heart’s wiring runs down it to carry each beat to the tip first. A gap in it from birth is a ventricular septal defect, a hole in the heart.', null, { deep: true }),
       part('tricuspid', 'Tricuspid valve', 'tricuspid valve', 0xe4d6b8,
-        'The one-way door from the right atrium to the right ventricle. Its flaps are held by fine cords, the chordae tendineae or heartstrings, so that they shut without turning inside out.',
+        'The one-way door from the right atrium to the right ventricle. Its flaps are held by fine cords, the chordae tendineae or heartstrings, so that they shut without turning inside out. (The pale front flap is another real heart’s, the Human Reference Atlas’, fitted; it has no cords.)',
         [['Flaps', '3']]), // StatPearls
       part('mitral', 'Mitral valve', 'mitral valve', 0xe9dcc0,
-        'The one-way door from the left atrium to the left ventricle, held by cords like the tricuspid. It is named after a bishop’s mitre. It closes against the highest pressure of the four.',
+        'The one-way door from the left atrium to the left ventricle, held by cords like the tricuspid. It is named after a bishop’s mitre. It closes against the highest pressure of the four. (The pale front flap is another real heart’s, the Human Reference Atlas’, fitted; it has no cords.)',
         [['Flaps', '2'], ['Opens to', '4–6 cm²']]), // StatPearls; e-echocardiography.com
       part('pulmonary-valve', 'Pulmonary valve', 'pulmonary valve', 0xdccfb2,
         'Three pockets at the way out of the right ventricle. Blood leaving pushes them flat against the wall; blood falling back fills them, and they meet and close.',

@@ -59,6 +59,8 @@ import { loadInside, loadLayer, loadSkins, loadStrain, skinOf } from './load.js'
 import { aimEyes, eyeMaterial } from './eyes.js';
 import { createInside, mendNormals, placeOf } from './inside.js';
 import { INSIDES } from './inside-parts.js';
+import { shapeMotion } from './motion.js';
+import { createMotionBar } from './motion-bar.js';
 import { createRig, dualOf } from './rig.js';
 import { POSES } from './poses.js';
 import * as BONE_SET from './bones.js';
@@ -1248,7 +1250,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
       inertia.vy *= decay;
       if (Math.hypot(inertia.vx, inertia.vy) < 0.01) inertia = null;
     }
-    if (within) stepInside(dt);
+    if (within) stepInside(dt, now);
     if (move) stepPose(now);
     stepMat(dt);
     if (tinting && !(move && !(move.t0 > 0))) stepStrain(dt);
@@ -1908,6 +1910,8 @@ export function createBody({ game: firstGame, stage, overlay }) {
     syncFront(open);
     requestRender();
   });
+  // An organ that moves in life moves here once it is open (motion.js), with its controls.
+  const motionBar = createMotionBar($('play'), { on, redraw: () => requestRender() });
   // A promise of true once the organ is opening (false if something else came first).
   // Everything is loaded and made ready before anything moves (`prepare` in inside.js).
   let wanted = 0;
@@ -1917,8 +1921,9 @@ export function createBody({ game: firstGame, stage, overlay }) {
   function readyInside(it) {
     const organ = insideOf(it);
     if (!organ || within) return;
-    loadInside(it.id).then((parts) => {
+    loadInside(it.id).then(async (parts) => {
       mendNormals(parts, organ.crease);
+      await shapeMotion(parts);
       // Where the browser builds the graphics card's programs beside its own work, those too.
       if (disposed || within || quiz.selected !== it || !renderer.extensions.has('KHR_parallel_shader_compile')) return null;
       const trial = insideFor(it, parts);
@@ -1933,6 +1938,8 @@ export function createBody({ game: firstGame, stage, overlay }) {
     nearer = false;
     const off = () => disposed || mine !== wanted || within || !EXPLORE || !layersOn.has('organs');
     return loadInside(it.id).then(async (parts) => {
+      mendNormals(parts, organ.crease);
+      await shapeMotion(parts);
       if (off()) return false;
       if (typeof settle === 'function') settle();
       const pose = posture;
@@ -1946,7 +1953,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
       from = { view: { ...view }, lock };
       leaving = false;
       const b = new Box3();
-      for (const m of within.meshes) if (!m.userData.item.outer) { m.geometry.computeBoundingBox(); b.union(tmpBox.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)); }
+      for (const m of within.meshes) if (!m.userData.item.outer) b.union(tmpBox.setFromBufferAttribute(m.geometry.attributes.position).applyMatrix4(m.matrixWorld));
       const size = b.getSize(new Vector3()).length();
       lock = { key: 'inside', name: organ.the, part: new Set(), center: b.getCenter(new Vector3()), reach: size * 0.5, maxDist: homeDist, minDist: size * 0.28 };
       const to = fit(b, organ.room || 1.12, 0);
@@ -1961,6 +1968,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
       within.go('open', 1, reducedMotion ? 0 : 900, 750);
       syncFront(true);
       frontBtn.hidden = false;
+      motionBar.show(within.motion); // (it waits for play)
       requestRender();
       return true;
     });
@@ -1975,6 +1983,8 @@ export function createBody({ game: firstGame, stage, overlay }) {
       select(null);
       leaving = true;
       frontBtn.hidden = true;
+      motionBar.show(null);
+      if (within.motion) within.motion.still(ms);
       lock = from.lock;
       forgetTouches();
       flying = ms;
@@ -1985,9 +1995,11 @@ export function createBody({ game: firstGame, stage, overlay }) {
     if (ms <= 0) stepInside(0);
     requestRender();
   }
-  function stepInside(dt) {
+  function stepInside(dt, now = performance.now()) {
     flying = Math.max(0, flying - dt);
     if (within.step(dt)) dirty = true;
+    // (It waits for the way in to end, so that opening has the whole of the device to itself.)
+    if (within.motion && (leaving || !(flying || within.moving)) && within.motion.step(now)) { dirty = true; motionBar.follow(); }
     if (!leaving || within.moving) return;
     within.dispose();
     within = null;
@@ -2062,6 +2074,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
     ac.abort();
     resizer.disconnect();
     if (within) within.dispose();
+    motionBar.remove();
     frontBtn.remove();
     spot.clear();
     // (The geometries are kept for the next visit: they go back to the way the body stands.)
@@ -2099,7 +2112,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
     view, meshes, project, flyTo, requestRender, hitItem, setXray, look, hitsAt,
     lock: () => lock && lock.key,
     goInside, comeOut, get flying() { return flying; }, pickInside: (id) => { const it = within && within.items.find((x) => x.id === id); within.select(it || null); requestRender(); },
-    get inside() { return within && { organ: within.organ, items: within.items, meshes: within.meshes, state: within.state, moving: within.moving, leaving, hits: (x, y) => { aim(x, y); return within.hits(ray); }, near: (x, y) => { aim(x, y); const h = ray.intersectObjects(within.meshes, false)[0]; return h && h.point; } }; },
+    get inside() { return within && { organ: within.organ, items: within.items, meshes: within.meshes, state: within.state, motion: within.motion, moving: within.moving, leaving, hits: (x, y) => { aim(x, y); return within.hits(ray); }, near: (x, y) => { aim(x, y); const h = ray.intersectObjects(within.motion ? within.motion.now() : within.meshes, false)[0]; return h && h.point; } }; },
     tapAt: (x, y) => { const m = castNear(x, y, coarse ? 14 : 5, null); return m && m.userData.part.base; }, // for checks
     items: () => focus(),
     get quiz() { return quiz; },
