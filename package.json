@@ -18,6 +18,7 @@
     "untangle": "OUT=public node build/untangle.mjs",
     "beat": "node build/build-beat.mjs",
     "heart-check": "node --no-deprecation build/heart-check.mjs",
+    "closed-heart": "node --no-deprecation build/closed-heart.mjs",
     "rig": "node build/build-rig.mjs && node build/build-strain.mjs"
   },
   "dependencies": {

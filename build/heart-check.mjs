@@ -4,13 +4,13 @@
 //              Whether a point is inside is told by the winding number, as in overlaps.mjs, so open tubes count too.
 //   seams      every open end of a great vessel: its corners, and how far it is from the surface it should meet
 //
-// It fails if a great vessel lies more than MOST mm inside another or in an atrium, or has an open end that belongs to no
-// opening or cut. Where the drawing itself puts one thing in another (a valve in its artery, an artery's root in the
+// It fails if a great vessel lies more than MOST mm inside another or in an atrium, or has a hole; in the closed heart of the
+// body (public/organs.json) too, at rest, if that file has been through closed-heart.mjs. Where the drawing itself puts one thing in another (a valve in its artery, an artery's root in the
 // ventricle's wall, a vein's foot in the rim it stands on) the depth is shown and not counted.
 //
 //   PH=0,0.2 npm run heart-check    only those moments (shares of a beat); each runs on a thread of its own
 //   ALL=1                           lists the other pairs too, by a sample of their corners: coronary vessels, valves, papillary muscles
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import path from 'node:path';
@@ -19,6 +19,7 @@ import { BufferGeometry, BufferAttribute, Matrix4, Vector3 } from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { heartbeat } from '../src/body/heartbeat.js';
+import { decodeLayer, tree } from './overlaps.mjs';
 import { ends, middle, pieces, tidy } from './heart-vessels.mjs';
 
 const FILE = process.argv[2] || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'inside-heart.json'), MOST = 1;
@@ -99,6 +100,27 @@ if (!isMainThread) {
     const l = ends(m), few = l.filter((e) => e.length < 8);
     bad += few.length;
     console.log(`  ${p.base}: ${l.map((e) => `${e.length} corners at ${middle(m, e).toArray().map(Math.round)}`).join('; ')}${few.length ? '   <-- a hole' : ''}`);
+  }
+  const closed = path.join(path.dirname(FILE), 'organs.json');
+  if (existsSync(closed)) {
+    const records = JSON.parse(readFileSync(closed, 'utf8')), TUBE = /^((ascending|thoracic|abdominal) aorta|aortic arch|pulmonary arteries|superior vena cava|inferior vena cava|pulmonary veins)$/;
+    if (records[0].vessels) {
+      const list = decodeLayer(records, 'organs').filter((p) => TUBE.test(p.base) || /atrium$|ventricle$/.test(p.base)), hit = {}, seen = [];
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        const [A, B] = [list[i], list[j]], v = new Vector3();
+        if (!TUBE.test(A.base) && !TUBE.test(B.base)) continue;
+        if ([0, 1, 2].some((k) => A.box[k] > B.box[k + 3] || B.box[k] > A.box[k + 3])) continue;
+        let deep = 0;
+        for (const [X, Y] of [[A, B], [B, A]]) for (let q = 0; q < X.pos.length; q += 3) { v.fromArray(X.pos, q); if ([v.x, v.y, v.z].some((x, k) => x < Y.box[k] || x > Y.box[k + 3])) continue; const d = tree(Y).closestPointToPoint(v, hit).distance; if (d > deep && winding(Y.pos, Y.idx, v.x, v.y, v.z) > 0.5) deep = d; }
+        if (deep > 0.3) seen.push([deep, `${A.base} / ${B.base}`]);
+      }
+      console.log('The closed heart:');
+      // (An artery's root stands in its ventricle, a vein's foot in its atrium.)
+      for (const [deep, pair] of seen.sort((a, b) => b[0] - a[0])) { const fine = /ventricle/.test(pair) || /^left atrium \/ pulmonary veins$|^right atrium \/ .*vena cava$/.test(pair), wrong = !fine && deep > MOST; bad += wrong; console.log(`  ${deep.toFixed(1).padStart(5)} mm  ${pair}${wrong ? '   <-- too deep' : fine ? '   (not counted)' : ''}`); }
+      for (const p of list.filter((x) => TUBE.test(x.base))) for (const m of pieces(tidy({ pos: [...p.pos], idx: [...p.idx] }))) { const few = ends(m).filter((e) => e.length < 8).length; bad += few; if (few) console.log(`  ${p.base}   <-- a hole`); }
+      const at = (b) => { const p = list.find((x) => x.base === b), l = new Set(); for (let i = 0; i < p.pos.length; i += 3) l.add(p.pos.slice(i, i + 3).join()); return l; }, chain = ['ascending aorta', 'aortic arch', 'thoracic aorta', 'abdominal aorta'].map(at), common = chain.slice(1).map((s, i) => [...s].filter((k) => chain[i].has(k)).length);
+      if (common.some((n) => n < 8)) { bad++; console.log('  the parts of the aorta do not meet   <-- a gap'); } else console.log(`  the aorta's four parts share ${common.join(', ')} corners where they meet`);
+    }
   }
   console.log(bad ? `${bad} wrong` : 'all right');
   process.exitCode = bad ? 1 : 0;

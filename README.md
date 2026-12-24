@@ -65,7 +65,7 @@ None of them has endorsed this work.
   other flaps, and shut.
 - **In the opened heart**: the ends of the aorta and the pulmonary trunk bent onto their valves; the great vessels' pieces joined
   into one surface each, carried onto the atria's openings, and moved off each other and the atria where they overlapped
-  (`build/heart-vessels.mjs`); and the movement of every part in a beat, which is modelled, not measured (`build/build-beat.mjs`).
+  (`build/heart-vessels.mjs`; in the closed heart too, `build/closed-heart.mjs`); and the movement of every part in a beat, which is modelled, not measured (`build/build-beat.mjs`).
 - **Made here**: the eyes, the poses, the texts, the colours, the cut faces, the viewer and all the code.
 
 This is for learning, not for medical use.

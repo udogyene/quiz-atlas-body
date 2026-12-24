@@ -10,8 +10,10 @@
 // A mesh here is { pos: [x, y, z, ...], idx: [...] }, mm.
 import { BufferGeometry, BufferAttribute, Vector3, Ray, DoubleSide } from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import Module from 'manifold-3d';
 
+await MeshoptSimplifier.ready;
 const wasm = await Module();
 wasm.setup();
 const { Manifold, Mesh } = wasm;
@@ -20,7 +22,7 @@ const P = (m, i) => V(m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]);
 const put = (m, i, v) => { m.pos[i * 3] = v.x; m.pos[i * 3 + 1] = v.y; m.pos[i * 3 + 2] = v.z; };
 const add = (m, v) => m.pos.push(v.x, v.y, v.z) / 3 - 1;
 const clamp01 = (t) => Math.min(1, Math.max(0, t));
-const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+export const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 export const count = (m) => m.pos.length / 3;
 
 // ---------------------------------------------------------------- the plain work on meshes
@@ -106,6 +108,11 @@ export function coarser(m, min) {
     if (!done) break;
   }
   return m;
+}
+// Fewer faces for the same shape, within `error` mm; open ends keep every corner. `nor`, if the mesh has it, goes along.
+export function fewer(m, error) {
+  const [idx] = MeshoptSimplifier.simplify(new Uint32Array(m.idx), new Float32Array(m.pos), 3, 3, error, ['LockBorder', 'ErrorAbsolute']), used = [...new Set(idx)], at = new Map(used.map((v, i) => [v, i])), of = (a) => used.flatMap((v) => [...a.slice(v * 3, v * 3 + 3)]);
+  return { pos: of(m.pos), idx: [...idx].map((v) => at.get(v)), ...(m.nor ? { nor: of(m.nor) } : {}) };
 }
 // Evened out: each corner drawn toward the mean of its neighbours by `share(point, index)`, 0 to 1, `rounds` times.
 // (Then pushed back a little, so that a tube does not grow thin.) An open end is evened along its ring only.
@@ -241,7 +248,7 @@ export function rimOf(chamber, from, out, reach = 12) {
   return o;
 }
 // What of a tube lies beyond the plane through `c` across `d`.
-function beyond(m, c, d) {
+export function beyond(m, c, d) {
   const h = Array.from({ length: count(m) }, (_, i) => P(m, i).sub(c).dot(d)), out = { pos: [...m.pos], idx: [] }, made = new Map();
   const cut = (a, b) => { const k = a < b ? a + '_' + b : b + '_' + a; if (!made.has(k)) made.set(k, add(out, P(m, a).lerp(P(m, b), h[a] / (h[a] - h[b])))); return made.get(k); };
   for (let t = 0; t < m.idx.length; t += 3) {
@@ -251,12 +258,53 @@ function beyond(m, c, d) {
   }
   return tidy(out);
 }
+// A tube cut across at each of `cuts` (a point on its axis, the way along it, how wide it is there): the corners as one list,
+// those of a cut shared by both its sides, and the faces by piece.
+export function divided(m, cuts) {
+  m = tidy(m);
+  const seam = new Set();
+  for (const { c, n, r } of cuts) {
+    const h = Array.from({ length: count(m) }, (_, i) => { const x = P(m, i).sub(c).dot(n); return Math.abs(x) < 0.05 ? 0 : x; }), made = new Map(), idx = [];
+    const mid = (a, b) => { const k = a < b ? a + '_' + b : b + '_' + a; if (!made.has(k)) { const v = add(m, P(m, a).lerp(P(m, b), h[a] / (h[a] - h[b]))); made.set(k, v); seam.add(v); } return made.get(k); };
+    for (let t = 0; t < m.idx.length; t += 3) {
+      const v = [m.idx[t], m.idx[t + 1], m.idx[t + 2]], near = v.every((i) => P(m, i).distanceTo(c) < r * 1.7);
+      if (near) for (const i of v) if (h[i] === 0) seam.add(i);
+      if (!near || v.every((i) => h[i] >= 0) || v.every((i) => h[i] <= 0)) { idx.push(...v); continue; }
+      for (const s of [1, -1]) { const l = []; for (let k = 0; k < 3; k++) { const a = v[k], b = v[(k + 1) % 3]; if (h[a] * s >= 0) l.push(a); if (h[a] * h[b] < 0) l.push(mid(a, b)); } for (let k = 2; k < l.length; k++) idx.push(l[0], l[k - 1], l[k]); }
+    }
+    m.idx = idx;
+  }
+  // faces that meet along an edge which is not on a cut belong together
+  const up = Int32Array.from({ length: m.idx.length / 3 }, (_, i) => i), root = (x) => { while (up[x] !== x) x = up[x] = up[up[x]]; return x; }, E = new Map(), by = new Map();
+  for (let t = 0; t < m.idx.length; t += 3) for (let k = 0; k < 3; k++) { const a = m.idx[t + k], b = m.idx[t + ((k + 1) % 3)], e = a < b ? a + '_' + b : b + '_' + a; if (seam.has(a) && seam.has(b)) continue; if (E.has(e)) up[root(t / 3)] = root(E.get(e)); else E.set(e, t / 3); }
+  for (let t = 0; t < m.idx.length; t += 3) { const k = root(t / 3); if (!by.has(k)) by.set(k, []); by.get(k).push(m.idx[t], m.idx[t + 1], m.idx[t + 2]); }
+  return { pos: m.pos, idx: m.idx, parts: [...by.values()] };
+}
+// Two tubes with a stretch missing between them, joined by a new one: from the end of `a` nearest `b` to the end of `b` nearest `a`,
+// narrowing from the one's width to the other's.
+export function bridged(a, b, steps = 6) {
+  [a, b] = [tidy(a), tidy(b)];
+  let best = null;
+  for (const k of ends(a)) for (const l of ends(b)) { const d = middle(a, k).distanceTo(middle(b, l)); if (!best || d < best.d) best = { d, k, l }; }
+  const A = best.k.map((i) => P(a, i)), ca = middle(a, best.k), cb = middle(b, best.l), loop = best.l.map((i) => P(b, i)).reverse(), n = A.length; // (the two ends run opposite ways round)
+  const at = [0]; loop.forEach((p, i) => at.push(at[i] + p.distanceTo(loop[(i + 1) % loop.length])));
+  const round = (s) => { const x = (((s % 1) + 1) % 1) * at.at(-1); let i = 0; while (at[i + 1] < x) i++; return loop[i].clone().lerp(loop[(i + 1) % loop.length], (x - at[i]) / (at[i + 1] - at[i])); };
+  let turn = null;
+  for (let q = 0; q < 72; q++) { const l = A.map((_, i) => round(q / 72 + i / n)), d = l.reduce((s, p, i) => s + p.clone().sub(cb).distanceTo(A[i].clone().sub(ca)), 0); if (!turn || d < turn.d) turn = { d, l }; }
+  // the middle line leaves each end the way its tube runs there
+  const way = (m, c, near) => { const v = V(0, 0, 0); for (let i = 0; i < count(m); i++) { const p = P(m, i); if (p.distanceTo(c) < near) v.add(p.sub(c)); } return v.normalize(); };
+  const ta = way(a, ca, 14).multiplyScalar(-best.d), tb = way(b, cb, 12).multiplyScalar(best.d), m = { pos: [], idx: [] };
+  for (let s = 0; s <= steps; s++) { const t = s / steps, t2 = t * t, t3 = t2 * t, c = ca.clone().multiplyScalar(2 * t3 - 3 * t2 + 1).addScaledVector(ta, t3 - 2 * t2 + t).addScaledVector(cb, 3 * t2 - 2 * t3).addScaledVector(tb, t3 - t2); A.forEach((p, i) => add(m, s === 0 ? p : s === steps ? turn.l[i] : p.clone().sub(ca).lerp(turn.l[i].clone().sub(cb), t).add(c))); }
+  for (let s = 0; s < steps; s++) for (let i = 0; i < n; i++) { const p = s * n + i, q = s * n + ((i + 1) % n); m.idx.push(q, p, p + n, q, p + n, q + n); }
+  return joined([a, m, b]);
+}
 // A round tube from a drawing with few corners: more of them, and the edges between them evened out.
-export const rounder = (m, edge = 4) => { const l = finer(tidy(m), () => edge); return evened(l, () => 1, 6); };
+export const rounder = (m, edge = 4, rounds = 6) => evened(finer(tidy(m), () => edge), () => 1, rounds);
 // The veins of one opening (`rim`, from rimOf) carried down onto its rim: from the rim's outer edge a funnel, `high` mm
 // of it, narrows to the veins, which are cut off there and made one surface with it. Veins the drawing leaves lying in the
-// opening are first moved out along it until each shows `show` mm.
-export function onRim(rim, veins, { high = 5, show = 0 } = {}) {
+// opening are first moved out along it until each shows `show` mm. `foot`: how far below the rim it goes; `lap`: how far outside the wall's
+// face (below 0: inside it).
+export function onRim(rim, veins, { high = 5, show = 0, foot: deep = 0.35, lap = -0.12 } = {}) {
   const { c, d, e1, e2 } = rim, up = (p) => p.clone().sub(c).dot(d), flat = (p) => { const q = p.clone().sub(c); return [q.dot(e1), q.dot(e2)]; };
   const top = Math.max(...rim.rim.filter(Boolean).map((x) => x.h)), least = Math.min(...veins.map((m) => Math.max(...ends(m).map((l) => up(middle(m, l)))))), slide = Math.max(0, show - least);
   veins = veins.map((m) => { const l = tidy(m); for (let i = 0; i < count(l); i++) put(l, i, P(l, i).addScaledVector(d, slide)); return l; });
@@ -268,7 +316,7 @@ export function onRim(rim, veins, { high = 5, show = 0 } = {}) {
   const reach = (a) => { let r = 0; const u = [Math.cos(a), Math.sin(a)]; hull.forEach((p, i) => { const q = hull[(i + 1) % hull.length], A = [p[0] - mid[0], p[1] - mid[1]], B = [q[0] - p[0], q[1] - p[1]], den = u[0] * B[1] - u[1] * B[0]; if (Math.abs(den) < 1e-9) return; const t = (A[0] * B[1] - A[1] * B[0]) / den, s = (A[0] * u[1] - A[1] * u[0]) / den; if (t > 0 && s >= -1e-6 && s <= 1 + 1e-6) r = Math.max(r, t); }); return r; };
   // the rim's edge, evened out a little, just inside the wall
   const known = rim.rim.map((x, j) => x || [...Array(NR).keys()].map((k) => rim.rim[(j + (k % 2 ? 1 : -1) * Math.ceil(k / 2) + NR) % NR]).find(Boolean));
-  let foot = known.map((x) => [x.r - 0.12, x.h - 0.35]);
+  let foot = known.map((x) => [x.r + lap, x.h - deep]);
   for (let r = 0; r < 2; r++) foot = foot.map((x, j) => [0, 1].map((k) => (foot[(j + NR - 1) % NR][k] + 2 * x[k] + foot[(j + 1) % NR][k]) / 4));
   const LAYERS = 5, f = { pos: [], idx: [] };
   for (let l = 0; l <= LAYERS; l++) for (let j = 0; j < NR; j++) {
@@ -383,3 +431,70 @@ export function apart(soft, hard, { clear = 0.6, reach = 12, hold = () => 1, rou
   }
   return { first, left, rounds: r, most, moved };
 }
+
+// An upright tube too stiff to be pressed in: moved aside slice by slice, level by level, until none of `corners` is inside it.
+// It does not go into `also`: those count for more. `hold(point)`: 0 where it must stay. `felt`: over how many mm up and down a push is felt.
+export function bent(m, corners, { also = [], clear = 0.5, felt = 20, hold = () => 1, rounds = 40 } = {}) {
+  const was = [...m.pos], all = [...corners.map((v) => ({ v, much: 1 })), ...also.map((v) => ({ v, much: 25 }))];
+  let r = 0, left = 0, rest = 0;
+  for (; r < rounds; r++) {
+    const s = solidOf(m), go = [];
+    left = rest = 0;
+    for (const { v: u, much } of all) {
+      if (hold(u) < 0.05) continue;
+      const d = s.deep(u, 25), by = d ? d.by + clear : 0;
+      if (by <= 0.03) continue;
+      if (much > 1) rest = Math.max(rest, d.by); else left = Math.max(left, d.by);
+      const way = V(-d.way.x, -d.way.y, 0);
+      if (way.length() > 0.2) go.push({ z: u.z, w: by * by * much, way: way.normalize().multiplyScalar(by) });
+    }
+    if (!go.length) break;
+    for (let i = 0; i < count(m); i++) {
+      const v = P(m, i), d = V(0, 0, 0);
+      let w = 0, near = 0;
+      for (const g of go) { const f = Math.exp(-(((v.z - g.z) / felt) ** 2)), k = f * g.w; near = Math.max(near, f); w += k; d.addScaledVector(g.way, k); }
+      if (w > 1e-9) put(m, i, v.addScaledVector(d, (0.4 * near * hold(v)) / w));
+    }
+  }
+  let most = 0;
+  for (let i = 0; i < m.pos.length; i += 3) most = Math.max(most, Math.hypot(m.pos[i] - was[i], m.pos[i + 1] - was[i + 1], m.pos[i + 2] - was[i + 2]));
+  return { left, rest, rounds: r, most };
+}
+
+// ---------------------------------------------------------------- this heart's own places
+// Where the veins come in: a point in each opening, and the way out of it (mm, as in the files).
+export const OPENINGS = { upperCava: [V(-15.4, -115, 1289.4), V(0, 0.01, 1)], lowerCava: [V(-15.3, -114.8, 1193.9), V(0, 0, -1)] };
+// The veins from the lungs, on the left atrium's four openings: two to an opening but for the right upper one. (The third of
+// the left upper ones, a stub that lies inside its neighbour, is left out.)
+const LUNG = [[V(44.9, -75.7, 1240), V(1, -0.1, -0.1), [0, 1]], [V(45, -88, 1265), V(1, 0, 0), [3, 4]], [V(-22, -73, 1241), V(-1, 0, 0), [5, 6]], [V(-22.4, -87.6, 1257.5), V(-1, -0.2, 0), [7]]];
+export function lungVeins(m, atrium) {
+  const pv = pieces(tidy(m));
+  return joined(LUNG.map(([near, way, list]) => {
+    const l = onRim(rimOf(atrium, near, way.clone().normalize(), 9), list.map((k) => pv[k]), { show: list.length > 1 ? 9 : 0 });
+    if (process.env.SHOW) console.log('veins', list.join('+'), 'moved out by', l.slide.toFixed(1), 'mm');
+    return l;
+  }));
+}
+// An outlet valve's three pockets, the way the blood goes (`up`), and the point where the three rims meet.
+export const piecesOf = (p) => {
+  const up = Int32Array.from({ length: count(p) }, (_, i) => i), root = (x) => { while (up[x] !== x) x = up[x] = up[up[x]]; return x; };
+  for (let i = 0; i < p.idx.length; i += 3) { up[root(p.idx[i])] = root(p.idx[i + 1]); up[root(p.idx[i + 1])] = root(p.idx[i + 2]); }
+  const by = new Map();
+  for (let i = 0; i < count(p); i++) { const r = root(i); if (!by.has(r)) by.set(r, []); by.get(r).push(i); }
+  return [...by.values()].filter((l) => l.length > 20);
+};
+export function outletOf(p, toward) {
+  const list = piecesOf(p), mids = list.map((l) => l.reduce((s, i) => s.add(P(p, i)), V(0, 0, 0)).divideScalar(l.length));
+  const up = mids[1].clone().sub(mids[0]).cross(mids[2].clone().sub(mids[0])).normalize();
+  if (up.dot(toward.clone().sub(mids[0])) < 0) up.negate();
+  const rim = list.map((l) => { const h = l.map((i) => P(p, i).dot(up)), top = Math.max(...h); return l.filter((_, k) => h[k] > top - 5); });
+  let mid = null, best = Infinity;
+  for (const i of rim.flat()) { const v = P(p, i), d = Math.max(...rim.map((l) => Math.min(...l.map((j) => P(p, j).distanceTo(v))))); if (d < best) { best = d; mid = v; } }
+  const e1 = up.clone().cross(V(1, 0, 0)).normalize(), e2 = up.clone().cross(e1);
+  const pol = (v) => { const d = v.clone().sub(mid), x = d.dot(e1), z = d.dot(e2); return { r: Math.hypot(x, z), a: Math.atan2(z, x), h: d.dot(up) }; };
+  const place = (a, r, h) => mid.clone().addScaledVector(e1, r * Math.cos(a)).addScaledVector(e2, r * Math.sin(a)).addScaledVector(up, h);
+  return { list, mids, up, mid, best, e1, e2, pol, place };
+}
+// How free a point is of an outlet valve (`O`, from outletOf), where the heart's own walls hold the artery: 0 below `a` mm
+// along the way out, 1 above `b`, and 1 anywhere far beside it.
+export const offRoot = (O, v, a, b) => { const d = v.clone().sub(O.mid), h = d.dot(O.up); return Math.max(smooth(a, b, h), smooth(18, 26, d.addScaledVector(O.up, -h).length())); };

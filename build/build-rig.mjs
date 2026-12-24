@@ -705,7 +705,13 @@ const soft2 = existsSync(rigFile) ? JSON.parse(readFileSync(rigFile, 'utf8')) : 
 for (const f of ['muscles', 'nerves', 'organs']) {
   if (!only.includes(f)) continue;
   const t0 = Date.now();
-  soft2[f] = parts[f].map((part) => { const e = { n: part.n }; setWeights(part, softWeights(part, f), e); return e; });
+  const all = parts[f].map((part) => softWeights(part, f));
+  if (f === 'organs') { // the aorta's four parts share the corners of their joints (closed-heart.mjs): these follow the same bones from both sides, or a pose would part them
+    const at = new Map();
+    parts[f].forEach((part, k) => { if (/aort/.test(part.name) && Array.isArray(all[k])) for (let i = 0; i < part.n; i++) { const key = [0, 1, 2].map((c) => part.pos[i * 3 + c].toFixed(6)).join(); if (!at.has(key)) at.set(key, []); at.get(key).push([k, i]); } });
+    for (const l of at.values()) if (l.length > 1) { const sum = new Map(); for (const [k, i] of l) for (const [j, w] of all[k][i]) sum.set(j, (sum.get(j) || 0) + w / l.length); for (const [k, i] of l) all[k][i] = sum; }
+  }
+  soft2[f] = parts[f].map((part, k) => { const e = { n: part.n }; setWeights(part, all[k], e); return e; });
   console.log(`${f}: weights in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
 
@@ -722,7 +728,9 @@ if (only.includes('skeleton')) {
   console.log(`skeleton.json: ${(json.length / 1048576).toFixed(2)} MB; ` + tell('bones', records.skeleton.slice(1)));
 }
 for (const f of ['muscles', 'nerves', 'organs']) if (!soft2[f] || soft2[f].length !== parts[f].length) throw new Error(`rig.json has no weights for ${f}.json as it is: run without ONLY`);
-const rigJson = '{' + ['muscles', 'nerves', 'organs'].map((f) => `"${f}":` + lines(soft2[f])).join(',\n') + '}\n';
+// (The strain of the muscles, from build-strain.mjs, stays if neither they nor the joints were worked out again.)
+const strain = soft2.strain && !only.includes('muscles') && !only.includes('skeleton') ? ',\n"strain":{' + Object.entries(soft2.strain).map(([k, v]) => `"${k}":` + JSON.stringify(v)).join(',\n') + '}' : '';
+const rigJson = '{' + ['muscles', 'nerves', 'organs'].map((f) => `"${f}":` + lines(soft2[f])).join(',\n') + strain + '}\n';
 writeFileSync(rigFile, rigJson);
 console.log(`rig.json: ${(rigJson.length / 1048576).toFixed(2)} MB; ` + ['muscles', 'nerves', 'organs'].map((f) => tell(f, soft2[f])).join('; '));
 console.log(`rig: ${joints.length} joints, ${probes.length / 4} probes`);

@@ -120,15 +120,9 @@ if (!named('aorta')[0].rec.whole) {
   remake(named('aorta')[0], vessels.rounder(vessels.stitched(named('aorta')[0], 0.5), 5));
   remake(named('pulmonary trunk')[0], vessels.oneSolid(vessels.pieces(trunk).map((m) => vessels.rounder(m, 5))));
   const [[svc], [ivc], [veins]] = ['superior vena cava', 'inferior vena cava', 'pulmonary veins'].map(named);
-  remake(svc, vessels.onRim(vessels.rimOf(RA_, V(-15.4, -115, 1289.4), V(0, 0.01, 1), 0), [vessels.rounder(svc)]));
-  remake(ivc, vessels.onRim(vessels.rimOf(RA_, V(-15.3, -114.8, 1193.9), V(0, 0, -1), 0), [vessels.rounder(ivc)]));
-  // The veins from the lungs: two to an opening but for the right upper one. (The third of the left upper ones, a stub that lies inside its neighbour, is left out.)
-  const pv = vessels.pieces(vessels.tidy(veins)), out = [];
-  for (const [near, way, list] of [[V(44.9, -75.7, 1240), V(1, -0.1, -0.1), [0, 1]], [V(45, -88, 1265), V(1, 0, 0), [3, 4]], [V(-22, -73, 1241), V(-1, 0, 0), [5, 6]], [V(-22.4, -87.6, 1257.5), V(-1, -0.2, 0), [7]]]) {
-    out.push(vessels.onRim(vessels.rimOf(LA_, near, way.normalize(), 9), list.map((k) => pv[k]), { show: list.length > 1 ? 9 : 0 }));
-    if (process.env.SHOW) console.log('veins', list.join('+'), 'moved out by', out.at(-1).slide.toFixed(1), 'mm');
-  }
-  remake(veins, vessels.joined(out));
+  remake(svc, vessels.onRim(vessels.rimOf(RA_, ...vessels.OPENINGS.upperCava, 0), [vessels.rounder(svc)]));
+  remake(ivc, vessels.onRim(vessels.rimOf(RA_, ...vessels.OPENINGS.lowerCava, 0), [vessels.rounder(ivc)]));
+  remake(veins, vessels.lungVeins(veins, LA_));
 }
 
 // ---------------------------------------------------------------- the great arteries' ends, on their valves
@@ -136,26 +130,7 @@ if (!named('aorta')[0].rec.whole) {
 // valve's pockets, and the aorta ends in a plain ring some 6 mm off its valve, with one pocket out through its wall. So the last SEAT mm of each are bent to where they belong: the end round the pockets, a
 // little below their rims. In life the pockets' outer walls are the artery's own.
 const SEAT = 24, SLEEVE = 3;
-const piecesOf = (p) => {
-  const up = Int32Array.from({ length: p.n }, (_, i) => i), root = (x) => { while (up[x] !== x) x = up[x] = up[up[x]]; return x; };
-  for (let i = 0; i < p.idx.length; i += 3) { up[root(p.idx[i])] = root(p.idx[i + 1]); up[root(p.idx[i + 1])] = root(p.idx[i + 2]); }
-  const by = new Map();
-  for (let i = 0; i < p.n; i++) { const r = root(i); if (!by.has(r)) by.set(r, []); by.get(r).push(i); }
-  return [...by.values()].filter((l) => l.length > 20);
-};
-// An outlet valve's three pockets, the way the blood goes (`up`), and the point where the three rims meet.
-function outletOf(p, toward) {
-  const list = piecesOf(p), mids = list.map((l) => l.reduce((s, i) => s.add(at(p.pos, i)), V(0, 0, 0)).divideScalar(l.length));
-  const up = mids[1].clone().sub(mids[0]).cross(mids[2].clone().sub(mids[0])).normalize();
-  if (up.dot(toward.clone().sub(mids[0])) < 0) up.negate();
-  const rim = list.map((l) => { const h = l.map((i) => at(p.pos, i).dot(up)), top = Math.max(...h); return l.filter((_, k) => h[k] > top - 5); });
-  let mid = null, best = Infinity;
-  for (const i of rim.flat()) { const v = at(p.pos, i), d = Math.max(...rim.map((l) => Math.min(...l.map((j) => at(p.pos, j).distanceTo(v))))); if (d < best) { best = d; mid = v; } }
-  const e1 = up.clone().cross(V(1, 0, 0)).normalize(), e2 = up.clone().cross(e1);
-  const pol = (v) => { const d = v.clone().sub(mid), x = d.dot(e1), z = d.dot(e2); return { r: Math.hypot(x, z), a: Math.atan2(z, x), h: d.dot(up) }; };
-  const place = (a, r, h) => mid.clone().addScaledVector(e1, r * Math.cos(a)).addScaledVector(e2, r * Math.sin(a)).addScaledVector(up, h);
-  return { list, mids, up, mid, best, e1, e2, pol, place };
-}
+const { piecesOf, outletOf } = vessels;
 const outlets = {};
 for (const [vessel, base] of [['aorta', 'aortic valve'], ['pulmonary trunk', 'pulmonary valve']]) {
   const T = named(vessel)[0], valve = named(base)[0], F = outlets[base] = outletOf(valve, meanOf([T])), { pol, place } = F;
@@ -220,7 +195,7 @@ if (!named('aorta')[0].rec.apart) {
   };
   const [aorta] = named('aorta'), [trunk] = named('pulmonary trunk'), A = outlets['aortic valve'], B = outlets['pulmonary valve'], say = (what, r) => { if (process.env.SHOW) console.log(what, 'inside by', (r.first).toFixed(1), 'mm (with the room to be left), now', r.left.toFixed(2), 'after', r.rounds, 'rounds; moved by up to', r.most.toFixed(1)); };
   // (Not at their roots, where the heart's own walls hold them.)
-  const root = (O, v, a, b) => { const d = v.clone().sub(O.mid), h = d.dot(O.up); return Math.max(smooth(a, b, h), smooth(18, 26, d.addScaledVector(O.up, -h).length())); };
+  const root = vessels.offRoot;
   // (Beside the pulmonary valve the trunk cannot give way, so there the aorta does.)
   say('aorta, the trunk at its root', vessels.apart([{ tube: true, pos: aorta.pos, idx: aorta.idx }], [vessels.solidOf(trunk)], { clear: 0.4, reach: 10, hold: (v) => root(A, v, 0, 5) * smooth(26, 16, v.distanceTo(B.mid)) }));
   store(aorta);

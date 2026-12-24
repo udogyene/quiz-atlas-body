@@ -219,9 +219,17 @@ Where the models come from and how they are made. "The page" is Quiz Atlas (http
   trunk 3.2, the right atrium's wall 5 and the left one's 7, inside one or the other. The softer gives way until there is
   0.6 mm of room, as it would in life: the trunk to the aorta (moved by up to 4.5 mm), the atria and the veins to both (the upper vena cava by 5,
   the right atrium's wall by 4 to 6, at one point 9), what lies beside a pushed place going along, so that nothing opens or folds. Beside the pulmonary valve, where the trunk is held, the aorta is dented instead. The
-  arteries' swelling with the beat stops where they lie against something. The body's closed heart (`organs.json`) still has the source's own.
+  arteries' swelling with the beat stops where they lie against something.
+- The closed heart in the body (`npm run closed-heart`, `build/closed-heart.mjs`; once, after `untangle` and `beat`, then `ONLY=organs npm run rig`) gets the same
+  in `organs.json`: the aorta and the pulmonary trunk are the opened heart's own, carried on by the body's; the veins stand on the
+  atria's rims; the atria give way as they do in the opened heart, so that the two match when it opens (half of the points within 0.3 mm; the lower vena cava 1.7, bent for the liver here). The aorta is made in one piece down to the pelvis and
+  cut where its four items met: both sides of a cut have the same corners and normals, and follow the same bones in a pose (`build-rig.mjs`).
+  Behind the left atrium it lay 7 mm inside it: it is bent round by up to 9 mm, as far as the spine, the gullet and the nerves let it, the atrium gives
+  the last 3, and the left lung makes room with what lies in it. The left pulmonary artery had come out of the untangling pressed flat at its bend
+  (as wide as a tube of 2 mm where it is 6 in the source); that stretch is a new tube. Left as they were: the thymus, 11 mm
+  into the pulmonary trunk from in front (pushed out, it tore), and what lies in the lungs.
 - `npm run heart-check` (`build/heart-check.mjs`, five seconds) measures it: every pair of parts at six moments of the beat, how deep
-  one lies in the other, and every open end. It fails if a great vessel is more than 1 mm inside another or in an atrium, or has a hole. Listed but not counted: valves in
+  one lies in the other, and every open end. It fails if a great vessel is more than 1 mm inside another or in an atrium, or has a hole; then the closed heart, at rest. Listed but not counted: valves in
   their arteries, the arteries' roots in the ventricles' walls (1.4 and 3.6 mm), the veins' feet in the rims they stand on. `ALL=1` lists the
   small vessels and the valves too. It says nothing about how a thing looks: look at pictures as well.
 - The papillary muscles: the root goes just as the wall it is in, the tip with its cords; what is between
