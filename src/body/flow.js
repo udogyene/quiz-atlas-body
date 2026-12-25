@@ -94,6 +94,8 @@ export function createFlow({ flow, shifts, course, look, parent }) {
   };
   return {
     lanes,
+    // How low the flow gets in what it runs through (not in the vessels), in the organ's own frame.
+    lowest: Math.min(...lanes.flatMap((l) => l.parts.filter((p) => typeof p.holds === 'string').flatMap((p) => { const y = []; for (let i = p.i0; i <= p.i1; i++) y.push(l.pts[i * 3 + 1]); return y; }))),
     get count() { return kinds.reduce((s, k) => s + k.mesh.count, 0); },
     // Where the heads are (for a check): [{ kind, lane, part, x, y, z }], in the organ's own frame.
     heads: [],

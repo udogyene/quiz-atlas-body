@@ -69,6 +69,16 @@ export function createMotionBar(parent, { redraw, on }) {
 
   return {
     follow,
+    // Where on the screen it begins when all of it is up (the key and the strip come and go), if it reaches into the
+    // middle, over what is looked at; on a wide screen it lies beside that, and this is null.
+    top() {
+      if (bar.hidden) return null;
+      const was = [key.hidden, strip.hidden];
+      key.hidden = !flow; strip.hidden = false;
+      const first = (flow ? key : strip).getBoundingClientRect(), over = Math.max(first.right, strip.getBoundingClientRect().right) > window.innerWidth / 2;
+      [key.hidden, strip.hidden] = was;
+      return over ? first.top : null;
+    },
     // `f`: the organ's flow, if it has one: { word, key, kinds, note, on, set(on) }
     show(m, f) {
       if (motion) motion.onchange = null;

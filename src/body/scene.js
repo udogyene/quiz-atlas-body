@@ -834,7 +834,8 @@ export function createBody({ game: firstGame, stage, overlay }) {
   // The view that shows a box in the screen space left free by the bars at the top, the row of
   // buttons at the bottom and, on touch screens, the keyboard. `room` is how many times the
   // box's half-size the view shows around its centre.
-  function fit(b, room, least = MIN_SIZE) {
+  // `floor`: where on the screen something lies over the view from there down.
+  function fit(b, room, least = MIN_SIZE, floor = null) {
     b.getCenter(centre);
     // Half-sizes as the camera sees them: the wider of the two level directions, and the height
     // plus, where the camera looks down, the depth that then runs up the screen.
@@ -842,7 +843,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
     const up = Math.max(b.max.y - b.min.y, least) / 2 + across * Math.sin(pitchAt(centre.y));
     const stageTop = stage.getBoundingClientRect().top;
     const yTop = clamp($('top').getBoundingClientRect().bottom - stageTop, 0, H * 0.6) + 12;
-    const below = jumpRow.hidden ? H : jumpRow.getBoundingClientRect().top - stageTop - 4;
+    const below = Math.min(floor === null ? H : floor - stageTop, jumpRow.hidden ? H : jumpRow.getBoundingClientRect().top - stageTop - 4);
     const yBot = Math.max(Math.min(keyboardTop({ stage, input, W, H, fullH }), below) - 8, Math.min(H, yTop + 110));
     const half = Math.max(50, (yBot - yTop) / 2 - 14);
     const tx = (Math.max(50, W / 2 - (coarse ? 14 : 70)) / (H / 2)) * TAN_HALF_FOV;
@@ -1922,10 +1923,28 @@ export function createBody({ game: firstGame, stage, overlay }) {
     set(to) {
       flowOn = to;
       try { localStorage.setItem(FLOW_KEY, to ? '1' : '0'); } catch (err) { /* storage is off */ }
-      if (within && !leaving) within.go('flow', to ? 1 : 0, reducedMotion ? 0 : 350);
+      if (within && !leaving) {
+        within.go('flow', to ? 1 : 0, reducedMotion ? 0 : 350);
+        // The view moves up to it, or back, unless it has been moved or zoomed by hand meanwhile (turned, it stays turned).
+        const there = to ? views.open : views.flow;
+        if (there && ['tx', 'ty', 'tz', 'shift'].every((k) => Math.abs(view[k] - there[k]) < (k === 'shift' ? 2 : 0.001)) && Math.abs(view.dist / there.dist - 1) < 0.01) {
+          if (to) views.flow = flowView();
+          flyTo(to ? views.flow : views.open, 500);
+        }
+      }
       requestRender();
     },
   };
+  // The view an organ is opened with, and the one while its flow is on: higher, since the controls would lie over the
+  // lower end of what it runs through, and as large as there is room for.
+  const views = { open: null, flow: null };
+  function flowView() {
+    const floor = motionBar.top();
+    if (floor === null) return { ...views.open };
+    const b = views.box.clone();
+    b.min.y = Math.max(b.min.y, new Vector3(0, within.flow.lowest, 0).applyMatrix4(within.body.matrix).y - 0.004);
+    return fit(b, 1, 0, floor);
+  }
   // A promise of true once the organ is opening (false if something else came first).
   // Everything is loaded and made ready before anything moves (`prepare` in inside.js).
   let wanted = 0;
@@ -1977,13 +1996,24 @@ export function createBody({ game: firstGame, stage, overlay }) {
       flying = reducedMotion ? 0 : 900;
       // Seen from the side it is opened on, wherever the body's pose has turned that.
       const face = new Vector3(...organ.look).transformDirection(within.body.matrix);
-      flyTo({ ...to, yaw: Math.atan2(face.x, face.z), pitch: clamp(Math.asin(face.y), -MAX_PITCH, MAX_PITCH) }, 1000);
+      motionBar.show(within.motion, flowSwitch()); // (it waits for play)
+      Object.assign(views, { box: b, open: to, flow: null });
+      const side = { yaw: Math.atan2(face.x, face.z), pitch: clamp(Math.asin(face.y), -MAX_PITCH, MAX_PITCH) };
+      flyTo({ ...to, ...side }, 1000);
       within.go('shown', 1, reducedMotion ? 0 : 650, 150);
       within.go('open', 1, reducedMotion ? 0 : 900, 750);
       syncFront(true);
       frontBtn.hidden = false;
-      motionBar.show(within.motion, flowSwitch()); // (it waits for play)
-      if (within.flow && flowOn) within.go('flow', 1, reducedMotion ? 0 : 400, 1500); // (once the way in is over)
+      if (within.flow && flowOn) {
+        within.go('flow', 1, reducedMotion ? 0 : 400, 1500); // (once the way in is over)
+        // (The way in goes to its higher view, set before anything is drawn but after the panel has the organ's text, which it has to clear.)
+        setTimeout(() => {
+          if (disposed || within !== made || leaving) return;
+          views.flow = flowView();
+          if (pinched) views.flow.dist = Math.min(views.flow.dist, to.dist);
+          flyTo({ ...views.flow, ...side }, 1000);
+        }, 0);
+      }
       requestRender();
       return true;
     });
