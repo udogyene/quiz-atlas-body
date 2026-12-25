@@ -627,8 +627,8 @@ if (isMainThread && process.argv[1] && process.argv[1].endsWith('untangle.mjs'))
   }
   if (to) {
     if (!process.env.ONLY) { // (a trial has not all that these need)
-      const { mendSeams, keepIn } = await import('./keep-in.mjs'), organs = all.filter((m) => m.layer === 'organs');
-      mendSeams(organs, console.log); keepIn(organs, console.log);
+      const { mendSeams, keepIn, smoothCorners, steadyWindpipe } = await import('./keep-in.mjs'), organs = all.filter((m) => m.layer === 'organs');
+      steadyWindpipe(organs); smoothCorners(organs); mendSeams(organs, console.log); keepIn(organs, console.log);
       await (await import('./follow.mjs')).followAll(all.filter((m) => m.layer === 'organs'), start || from, to, console.log);
     }
     for (const [l, rec] of Object.entries(files)) { // the layer's file again, with the new positions, in a box that holds them

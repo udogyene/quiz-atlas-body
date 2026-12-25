@@ -227,7 +227,7 @@ Where the models come from and how they are made. "The page" is Quiz Atlas (http
   Behind the left atrium it lay 7 mm inside it: it is bent round by up to 9 mm, as far as the spine, the gullet and the nerves let it, the atrium gives
   the last 3, and the left lung makes room with what lies in it. The left pulmonary artery had come out of the untangling pressed flat at its bend
   (as wide as a tube of 2 mm where it is 6 in the source); that stretch is a new tube. Left as they were: the thymus, 11 mm
-  into the pulmonary trunk from in front (pushed out, it tore), and what lies in the lungs.
+  into the pulmonary trunk from in front (pushed out, it tore).
 - `npm run heart-check` (`build/heart-check.mjs`, five seconds) measures it: every pair of parts at six moments of the beat, how deep
   one lies in the other, and every open end. It fails if a great vessel is more than 1 mm inside another or in an atrium, or has a hole; then the closed heart, at rest. Listed but not counted: valves in
   their arteries, the arteries' roots in the ventricles' walls (1.4 and 3.6 mm), the veins' feet in the rims they stand on. `ALL=1` lists the

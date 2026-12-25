@@ -81,7 +81,7 @@ export async function follow(rec, move) {
   return far;
 }
 
-const put = (rec, p, pos) => {
+export const put = (rec, p, pos) => {
   const b = rec[0].bbox, q = new Uint16Array(p.vn * 4);
   for (let v = 0; v < p.vn; v++) for (let k = 0; k < 3; k++) q[v * 4 + k] = Math.max(0, Math.min(65535, Math.round(((pos[v * 3 + k] - b[k]) / (b[k + 3] - b[k])) * 65535)));
   p.v = b64(MeshoptEncoder.encodeVertexBuffer(new Uint8Array(q.buffer), p.vn, 8));
