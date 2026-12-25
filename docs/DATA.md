@@ -232,6 +232,33 @@ Where the models come from and how they are made. "The page" is Quiz Atlas (http
   one lies in the other, and every open end. It fails if a great vessel is more than 1 mm inside another or in an atrium, or has a hole; then the closed heart, at rest. Listed but not counted: valves in
   their arteries, the arteries' roots in the ventricles' walls (1.4 and 3.6 mm), the veins' feet in the rims they stand on. `ALL=1` lists the
   small vessels and the valves too. It says nothing about how a thing looks: look at pictures as well.
+- The blood's way (`npm run flow`, `build/build-flow.mjs`, after `npm run beat`, which writes the first record anew and so drops it; it adds `flow` to the first record of
+  `public/inside-heart.json`, 8 KB). **The lanes are drawn, not measured**: real blood swirls, and here it does not. Eight lanes, each
+  a line of points from where a share of the blood comes in to where it leaves: on the right from each vena cava to each lung (the
+  upper vein brings 35% and the right lung takes 55%, round figures chosen here), on the left from each of the four pulmonary veins to
+  the aorta. From the shapes: the great vessels' middle lines and widths (rings of each tube's corners, as far along its surface
+  from the heart's end one as the other), and so what they hold (the aorta 84 mL to its cut end, the trunk with a branch 56 and 65,
+  the venae cavae 11 and 8). Chosen: a few points inside each chamber, each then moved to where it has most room; that a ventricle
+  is run through from its way in round a half circle near the tip (12 or 13 mm of radius, joined to both valves with little bending and turned to face the way the heart is opened, since a
+  turn seen edge on looks like a sharp one) to its way out, which makes too much of the detour. Each lane is then smoothed like a
+  springy wire (`relaxed`): held at its ends and at the openings it passes, pushed off the walls and the other lanes, and otherwise bending as little
+  as it can. Through the tricuspid and the mitral valve the lanes go down the middle of the opening: with the valve wide open, the point furthest from
+  all flaps at the ring, 7 and 14 mm below it; every lane is within 2.5 mm of it. So the lanes to the two lungs leave the pulmonary valve side by side, each on its lung's side, and part gradually, and no lane turns more
+  sharply than on a circle of 6.9 mm in a chamber or 11 in a vessel (21 in the great arteries). `src/body/flow.js` draws them and knows nothing of hearts: arrowheads spaced by amount, not by
+  length, so that between two of them there is always as much blood. A vessel holds a set amount; a chamber what the beat gives it
+  at that moment (`volumes` in `heartbeat.js`). So nothing passes a shut valve, the heads crowd out of an emptying chamber, and their
+  speed in a vessel is what its width makes of the flow (about half a metre a second in the aorta while the ventricle ejects). The lanes
+  go with the heart as it moves (the lattice, sampled at their points). The amounts are an adult's usual ones, the same on both sides, as in
+  life: 70 mL a beat, the ventricles 130 and 150 mL full, the atria 24 and 28 at their emptiest; blood comes in from the veins evenly
+  all through the beat, which in life it does not quite. They are not this heart's own, which is smaller and whose two sides do not
+  eject the same: measured on the shapes (a grid of 3 mm, a few percent off), the left ventricle holds 89 mL full and 40 squeezed, the
+  right one 83 and 54, the left atrium 47 to 61 and the right 51 to 68. From the shapes is only the atria's share of the filling, 27%:
+  what the left ventricle lacks before the atria's beat, 13 of its 49 mL (the right one 0.29). Blue and red are the textbooks' colours: in life the one
+  blood is dark red and the other bright red.
+  **Shut in the source**: the left ventricle's wall has no opening straight under the aortic valve (6 to 10 mm of muscle between the
+  chamber and the valve). The lanes come to the valve from the side, two of the four through 2 to 4 mm of the wall's edge, and a head in the
+  muscle is drawn as faintly as any that something hides. The build checks every lane at rest and at full squeeze and stops if
+  one runs through a wall anywhere else, leaves its vessel, turns more sharply than 6 mm or passes an open inlet valve more than 3.5 mm off its middle (`SHOW=1` lists the room each has, mm by mm).
 - The papillary muscles: the root goes just as the wall it is in, the tip with its cords; what is between
   thickens by at most 1.3 mm, so they lose volume at full squeeze. They used to thicken at the root too, and the front one of the
   right ventricle came 0.7 mm out through its thin wall; the build now warns if any

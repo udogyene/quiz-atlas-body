@@ -27,6 +27,16 @@ function flow(a, b) {
 }
 const ejected = flow(0.9, 1.7), filled = flow(0.9, 1.9), topped = flow(1.2, 1.2);
 
+// The blood (flow.js). A ventricle holds least when it is quite contracted, and the last of its filling is the
+// atria's: so its volume goes by the same shares as its shape, a stroke for the whole contraction and KICK of
+// one for the last filling (what the left ventricle's shape lacks then: 13 of its 49 mL). The amounts, mL, are
+// an adult's usual ones and not this heart's own, which is smaller (its left ventricle holds 89 mL): the
+// stroke, the same on both sides, as in life, and what the chambers hold when they are fullest (ventricles)
+// or emptiest (atria).
+const STROKE = 70, KICK = 0.27, FULL = { lv: 130, rv: 150 }, LEAST = { la: 24, ra: 28 };
+// Of a beat's blood, how much has come through the inlet valves since the beat began.
+const through = (T, t) => { const f = filled((t - T.open) / T.fill); return f * (1 - KICK * (1 - topped((t - T.kick) / T.atria))); };
+
 const times = new Map(); // by rate
 function timesOf(r) {
   if (times.has(r)) return times.get(r);
@@ -40,6 +50,9 @@ function timesOf(r) {
   const t = { beat, squeeze, eject, relax, open, shut: squeeze + eject, fill, atria, kick: beat - atria, quick: Math.min(1, eject / 294) };
   // Where the parts of the beat begin, for `marks`.
   t.marks = [0, squeeze, t.shut, open, Math.min(open + fill, t.kick), t.kick, beat];
+  // (the atria are emptiest where the blood coming in falls furthest behind what has gone on through the inlet valves)
+  t.least = 0;
+  for (let i = 0; i <= 240; i++) t.least = Math.min(t.least, i / 240 - through(t, (i / 240) * beat));
   times.set(r, t);
   return t;
 }
@@ -77,4 +90,21 @@ export const heartbeat = {
       aorta: swell, trunk: swell,
     };
   },
+  // The blood: how much leaves each ventricle in a beat, and how much each chamber holds at a moment of it, mL.
+  // It comes in from the veins evenly, all through the beat; what the atria hold is what has come in and not yet gone on.
+  stroke: STROKE,
+  most: { lv: FULL.lv, rv: FULL.rv, la: LEAST.la + STROKE, ra: LEAST.ra + STROKE },
+  volumes(phase, rate) {
+    const T = timesOf(rate), t = phase * T.beat, out = STROKE * ejected((t - T.squeeze) / T.eject), on = STROKE * through(T, t), waiting = STROKE * (phase - T.least) - on;
+    return { lv: FULL.lv - out + on, rv: FULL.rv - out + on, la: LEAST.la + waiting, ra: LEAST.ra + waiting };
+  },
+  // The parts of a beat, in the order of `marks`: a name and what the valves do.
+  moments: [
+    ['Squeeze', 'all four valves shut'],
+    ['Eject', 'aortic and pulmonary valves open'],
+    ['Relax', 'all four valves shut'],
+    ['Fill', 'mitral and tricuspid valves open'],
+    ['Rest', 'hardly any flow'],
+    ['Atria', 'the atria top the ventricles up'],
+  ],
 };

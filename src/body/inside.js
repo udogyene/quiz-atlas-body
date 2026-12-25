@@ -17,7 +17,8 @@ import {
 } from 'three';
 
 import { aimEyes, eyeMaterial, paintEye } from './eyes.js';
-import { createMotion } from './motion.js';
+import { createMotion, shiftsAt } from './motion.js';
+import { createFlow } from './flow.js';
 
 const clamp01 = (t) => Math.min(1, Math.max(0, t));
 const ease = (t) => t * t * (3 - 2 * t);
@@ -180,12 +181,17 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
   scene.add(rider, body);
 
   const glass = { value: 0 };
+  // What flows through the organ (flow.js), when that is switched on: 0 off, 1 on. Then the vessels that run
+  // on out of it (`outer`) are glass too, so that what runs in them shows.
+  const flowing = { value: 0 };
+  let runs = false; // it is on, or going on or off
   const depthOnly = new MeshBasicMaterial({ colorWrite: false, side: DoubleSide, transparent: true });
   const cache = new Map();
   // A mesh's material: its part's tint, paler where it is cut, or the colour of a pick.
   function material(mesh, picked) {
     const u = mesh.userData;
-    const key = [picked ? 'pick' : u.item.tint, u.cut, u.film, u.front, u.item.vessel, u.item.glass, u.item.clear, u.item.paint].join();
+    const tube = runs && !picked && !!u.item.outer; // a vessel the flow is seen through
+    const key = [picked ? 'pick' : u.item.tint, u.cut, u.film, u.front, u.item.vessel, u.item.glass, u.item.clear, u.item.paint, tube].join();
     if (!cache.has(key)) {
       const color = new Color(picked ? pick : u.item.tint);
       if (u.cut) color.lerp(new Color(0xf2b9a6), picked ? 0.25 : organ.pale === undefined ? 0.42 : organ.pale);
@@ -195,6 +201,7 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
       if (u.item.clear) m = clearMaterial(color, glass, ...(picked ? [Math.max(0.3, u.item.clear[0]), 0.8] : u.item.clear), u.cut ? 'cut' : u.front, u.item.dull);
       else if (u.film) m = filmMaterial(color, picked);
       else if (u.front) m = frontMaterial(color, glass, face, edge, paint);
+      else if (tube) { m = frontMaterial(color, flowing, 0.2, 0.7); m.depthWrite = false; } // (both its walls show, the far one through the near one)
       else {
         m = new MeshStandardMaterial({ color, roughness: u.cut ? 0.75 : 0.5, metalness: 0, side: DoubleSide });
         if (paint) { m.onBeforeCompile = (shader) => paintEye(shader, ...paint); m.customProgramCacheKey = () => 'paint' + paint; }
@@ -238,6 +245,7 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
   const motion = organ.motion && parts.motion ? createMotion(meshes, organ.motion) : null;
   const follow = (copy, mesh) => { if (motion) copy.morphTargetInfluences = mesh.morphTargetInfluences; return copy; };
   for (const m of body.children) if (m.userData.of) follow(m, m.userData.of);
+  const flow = motion && parts.flow && organ.flow ? createFlow({ flow: parts.flow, shifts: shiftsAt(parts.motion), course: organ.motion, look: organ.flow, parent: body }) : null;
 
   // The eye, closed, is the eye the body shows, whole and uncut (eyes.js); it fades as the model
   // under it opens. (Of its mesh of two eyes, the left one: the first half of its faces.)
@@ -270,7 +278,7 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
   function select(item) {
     spot.clear();
     if (item) for (const m of item.meshes) if (!m.userData.front) { const copy = follow(new Mesh(m.geometry, through), m); copy.renderOrder = 5; spot.add(copy); }
-    for (const it of [selected, item]) if (it) for (const m of it.meshes) m.material = material(m, it === item);
+    for (const it of [selected, item]) if (it) for (const m of it.meshes) { m.material = material(m, it === item); if (it.outer) m.renderOrder = runs && it !== item ? 0.9 : 0; }
     selected = item;
     settle();
   }
@@ -278,7 +286,7 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
   // ---------------------------------------------------------------- opening and closing
   // Two things move, each from where it is to where it is going: `shown`, how far the body has
   // given way to the organ, and `open`, how far the front has turned to glass.
-  const state = { shown: 0, open: 0 };
+  const state = { shown: 0, open: 0, flow: 0 }; // (`flow`: how far what flows through it is switched on)
   const moves = {}; // name -> { from, to, wait, ms, t }
   const go = (name, to, ms, wait = 0) => {
     if (ms <= 0) { delete moves[name]; state[name] = to; } else moves[name] = { from: state[name], to, ms, wait, t: 0 };
@@ -313,6 +321,12 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
       moving = true;
     }
     glass.value = state.open;
+    flowing.value = state.flow;
+    if (runs !== state.flow > 0) {
+      runs = state.flow > 0;
+      // (drawn after what is solid and before the front's depth is laid down, like what is clear inside)
+      for (const m of meshes) if (m.userData.item.outer) { m.material = material(m, m.userData.item === selected); m.renderOrder = runs && m.userData.item !== selected ? 0.9 : 0; }
+    }
     if (cover) for (const m of covers) m.opacity = 1 - state.open;
     if (cover) cover.visible = covering();
     if (shut !== state.open <= 0) settle();
@@ -388,6 +402,7 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
   function draw(under) {
     rider.matrix.copy(camera.matrixWorld);
     rider.matrixWorldNeedsUpdate = true;
+    if (flow) flow.update(motion.phase, motion.speed.rate, motion.weights, state.flow);
     if (state.shown >= 1) {
       if (target) { target.dispose(); target = null; }
       renderer.render(scene, camera);
@@ -416,7 +431,7 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
   }
 
   return {
-    organ, items, meshes, body, state, motion, go, step, draw, hits, select, prepare,
+    organ, items, meshes, body, state, motion, flow, go, step, draw, hits, select, prepare,
     get moving() { return Object.keys(moves).length > 0; },
     dispose() {
       gone = true;
@@ -431,6 +446,7 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
       // (The materials are left: the programs they hold, much the same from organ to organ, are then
       // there for the next. They go with the renderer.)
       quad.geometry.dispose();
+      if (flow) flow.dispose();
       if (target) target.dispose();
     },
   };

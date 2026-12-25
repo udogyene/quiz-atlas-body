@@ -39,7 +39,11 @@ button[aria-pressed="true"], #unlock, #posechip { border-color: var(--pick); col
 /* the controls of an opened organ that moves (src/body/motion-bar.js) */
 #motion { position: absolute; left: 16px; bottom: 90px; width: min(420px, calc(100% - 260px)); }
 #motion-row, #motion-speeds { display: flex; gap: 6px; margin-top: 6px; }
-#motion-play svg { width: 18px; height: 18px; vertical-align: middle; }
+#motion-play svg, #motion-flow svg { width: 18px; height: 18px; vertical-align: middle; }
+#motion-flow[aria-pressed="true"] path { fill: currentColor; }
+#motion-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 4px; font-size: 12px; }
+#motion-key i { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; }
+#motion-moment { font-size: 12px; }
 #motion-speeds small { display: block; font-size: 11px; }
 #motion-place { width: 100%; }
 #motion [hidden], #motion[hidden] { display: none; }

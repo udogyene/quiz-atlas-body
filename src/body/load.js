@@ -162,6 +162,8 @@ export function loadInside(organ) {
     insides[organ] = Promise.all([loadSkeleton(), fetchJson(`inside-${organ}.json`)]).then(([s, records]) => {
       const parts = decode(records, s.frame);
       if (records[0].motion) parts.motion = { ...records[0].motion, frame: s.frame }; // (an organ that moves: motion.js)
+      // (what flows through it: flow.js; its lanes' points come as x, y, z in mm in the source's axes)
+      if (records[0].flow) parts.flow = { lanes: records[0].flow.lanes.map((l) => ({ ...l, pts: Array.from({ length: l.pts.length / 3 }, (_, i) => [(l.pts[i * 3] - s.frame.cx) / 1000, (l.pts[i * 3 + 2] - s.frame.fz) / 1000, (s.frame.cy - l.pts[i * 3 + 1]) / 1000]) })) };
       return parts;
     })
       .catch((err) => { insides[organ] = null; throw err; });

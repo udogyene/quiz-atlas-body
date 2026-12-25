@@ -34,9 +34,33 @@ export function shapeMotion(parts) {
   if (!M.ready) M.ready = shape(parts, M).catch((err) => { M.ready = null; throw err; });
   return M.ready;
 }
-async function shape(parts, { unit, lo, step, dim, fields, frame }) {
+// The shapes on the lattice, unpacked once a file: how far each of its points goes, mm in the source's axes.
+const latticeOf = (M) => M.lattice || (M.lattice = FIELDS.map((k) => unpackShifts(M.fields[k], M.dim[0] * M.dim[1] * M.dim[2], M.unit)));
+
+// How far a point of the organ goes in each shape of the lattice, for what is no mesh but goes with the
+// organ (flow.js). `motion`: the file's (`parts.motion`). The function it gives takes a point in the
+// page's axes and metres and fills `out` with x, y, z for each of the shapes in turn; `weights` of a
+// motion (below) are how much of each there is.
+export function shiftsAt(motion) {
+  const { lo, step, dim, frame } = motion, F = latticeOf(motion), sy = dim[0] * 3, sz = dim[0] * dim[1] * 3;
+  const cell = (g, n) => Math.min(n - 2, Math.max(0, Math.floor(g)));
+  return (px, py, pz, out = new Float32Array(FIELDS.length * 3)) => {
+    const gx = (px * 1000 + frame.cx - lo[0]) / step, gy = (frame.cy - pz * 1000 - lo[1]) / step, gz = (py * 1000 + frame.fz - lo[2]) / step;
+    const i = cell(gx, dim[0]), j = cell(gy, dim[1]), k = cell(gz, dim[2]), a = Math.min(1, Math.max(0, gx - i)), b = Math.min(1, Math.max(0, gy - j)), c = Math.min(1, Math.max(0, gz - k));
+    const q = k * sz + j * sy + i * 3, w00 = (1 - b) * (1 - c), w10 = b * (1 - c), w01 = (1 - b) * c, w11 = b * c;
+    FIELDS.forEach((_, f) => {
+      const U = F[f], o = [0, 0, 0];
+      for (let e = 0; e < 3; e++) { const p = q + e; o[e] = w00 * ((1 - a) * U[p] + a * U[p + 3]) + w10 * ((1 - a) * U[p + sy] + a * U[p + sy + 3]) + w01 * ((1 - a) * U[p + sz] + a * U[p + sz + 3]) + w11 * ((1 - a) * U[p + sy + sz] + a * U[p + sy + sz + 3]); }
+      out[f * 3] = o[0] / 1000; out[f * 3 + 1] = o[2] / 1000; out[f * 3 + 2] = -o[1] / 1000;
+    });
+    return out;
+  };
+}
+
+async function shape(parts, M) {
+  const { unit, lo, step, dim, frame } = M;
   // The lattice in the page's own axes and metres (load.js, `decode`): x left, y up, z forward.
-  const n = dim[0] * dim[1] * dim[2], F = FIELDS.map((k) => unpackShifts(fields[k], n, unit));
+  const F = latticeOf(M);
   const sy = dim[0], sz = dim[0] * dim[1], h = step * 0.6;
   const o = new Float32Array(3);
   const sample = (U, x, y, z) => { // (x, y, z in mm in the lattice's axes)
@@ -114,9 +138,11 @@ export function createMotion(meshes, course) {
   const sets = meshes.map(() => new Array(COUNT).fill(0));
   meshes.forEach((m, i) => { m.morphTargetInfluences = sets[i]; });
   let still = null, stamp = 0, stillAt = -1; // the meshes where they are now, for a ray
+  const weights = new Array(FIELDS.length).fill(0); // how much of each shape on the lattice there is now
 
   function put() {
     const s = course.shares(phase, speed.rate);
+    FIELDS.forEach((f, k) => { weights[k] = s[f] * amount; });
     sets.forEach((w, i) => { FIELDS.forEach((f, k) => { w[k] = s[f] * amount; }); w[3] = own[i] ? s[own[i]] * amount : 0; });
     stamp++;
     owed = true;
@@ -136,6 +162,7 @@ export function createMotion(meshes, course) {
     get speed() { return speed; },
     get amount() { return amount; },
     get pace() { return pace; },
+    weights,
     onchange: null, // called when it starts, stops or changes speed
     play() { playing = true; toward = 1; slowRun = 0; if (api.onchange) api.onchange(); },
     pause() { playing = false; if (api.onchange) api.onchange(); },

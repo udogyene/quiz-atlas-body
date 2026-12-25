@@ -1912,6 +1912,20 @@ export function createBody({ game: firstGame, stage, overlay }) {
   });
   // An organ that moves in life moves here once it is open (motion.js), with its controls.
   const motionBar = createMotionBar($('play'), { on, redraw: () => requestRender() });
+  // What flows through it (flow.js) has a switch there, and the choice is kept from one visit to the next.
+  const FLOW_KEY = 'body-flow-v1';
+  let flowOn = false;
+  try { flowOn = localStorage.getItem(FLOW_KEY) === '1'; } catch (err) { /* storage is off */ }
+  const flowSwitch = () => within && within.flow && {
+    ...within.organ.flow,
+    on: flowOn,
+    set(to) {
+      flowOn = to;
+      try { localStorage.setItem(FLOW_KEY, to ? '1' : '0'); } catch (err) { /* storage is off */ }
+      if (within && !leaving) within.go('flow', to ? 1 : 0, reducedMotion ? 0 : 350);
+      requestRender();
+    },
+  };
   // A promise of true once the organ is opening (false if something else came first).
   // Everything is loaded and made ready before anything moves (`prepare` in inside.js).
   let wanted = 0;
@@ -1968,7 +1982,8 @@ export function createBody({ game: firstGame, stage, overlay }) {
       within.go('open', 1, reducedMotion ? 0 : 900, 750);
       syncFront(true);
       frontBtn.hidden = false;
-      motionBar.show(within.motion); // (it waits for play)
+      motionBar.show(within.motion, flowSwitch()); // (it waits for play)
+      if (within.flow && flowOn) within.go('flow', 1, reducedMotion ? 0 : 400, 1500); // (once the way in is over)
       requestRender();
       return true;
     });
@@ -1985,6 +2000,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
       frontBtn.hidden = true;
       motionBar.show(null);
       if (within.motion) within.motion.still(ms);
+      within.go('flow', 0, ms * 0.3);
       lock = from.lock;
       forgetTouches();
       flying = ms;
@@ -2112,7 +2128,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
     view, meshes, project, flyTo, requestRender, hitItem, setXray, look, hitsAt,
     lock: () => lock && lock.key,
     goInside, comeOut, get flying() { return flying; }, pickInside: (id) => { const it = within && within.items.find((x) => x.id === id); within.select(it || null); requestRender(); },
-    get inside() { return within && { organ: within.organ, items: within.items, meshes: within.meshes, state: within.state, motion: within.motion, moving: within.moving, leaving, hits: (x, y) => { aim(x, y); return within.hits(ray); }, near: (x, y) => { aim(x, y); const h = ray.intersectObjects(within.motion ? within.motion.now() : within.meshes, false)[0]; return h && h.point; } }; },
+    get inside() { return within && { organ: within.organ, items: within.items, meshes: within.meshes, state: within.state, motion: within.motion, flow: within.flow, moving: within.moving, leaving, hits: (x, y) => { aim(x, y); return within.hits(ray); }, near: (x, y) => { aim(x, y); const h = ray.intersectObjects(within.motion ? within.motion.now() : within.meshes, false)[0]; return h && h.point; } }; },
     tapAt: (x, y) => { const m = castNear(x, y, coarse ? 14 : 5, null); return m && m.userData.part.base; }, // for checks
     items: () => focus(),
     get quiz() { return quiz; },

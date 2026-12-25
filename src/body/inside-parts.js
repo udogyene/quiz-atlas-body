@@ -18,6 +18,8 @@
 // `asIs`: closed, it is the body's own; `crease`: how sharp an edge stays one (inside.js).
 // `side`: of a pair, the one that is opened. `room`: how much wider than the organ the view is;
 // `pale`: how much paler its cut faces are. `motion`: how it moves in life (motion.js).
+// `flow`: what flows through it (flow.js): the word on its switch, a colour for each kind of it with the
+// words of the key and a note beside them, how long an arrowhead is (m) and how many go to what comes in with one cycle in a lane.
 import { itemsFor } from './nerves.js';
 import { heartbeat } from './heartbeat.js';
 
@@ -30,7 +32,9 @@ export const INSIDES = {
     title: 'Inside the heart',
     credit: 'BodyParts3D © DBCLS, CC BY-SA 2.1 JP · Z-Anatomy: CC BY-SA · Front flaps of the inlet valves: Human Reference Atlas (HuBMAP), CC BY 4.0, fitted',
     motion: heartbeat,
-    blurb: 'Its front is glass now, and the muscle is cut through to show the four chambers. The shapes are from real hearts; the beat is a model, not a scan. Press play to see it beat. Tap a part to read about it; zoom out, or tap Body, to go back.',
+    // Blue and red are the textbooks' colours; in life the one blood is dark red and the other bright red.
+    flow: { word: 'blood', kinds: { poor: 0x2f6bff, rich: 0xff2a1f }, key: [['poor', 'Low in oxygen'], ['rich', 'Rich in oxygen']], note: 'drawn, not measured', size: 0.005, per: 9 },
+    blurb: 'Its front is glass now, and the muscle is cut through to show the four chambers. The shapes are from real hearts; the beat is a model, not a scan. Press play for the beat, the drop for the blood. Tap a part to read about it; zoom out, or tap Body, to go back.',
     look: [0.42, 0.22, 0.88],
     parts: [
       part('right-atrium', 'Right atrium', 'right atrium', 0xa2625c,
