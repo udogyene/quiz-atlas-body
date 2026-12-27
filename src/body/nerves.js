@@ -387,3 +387,41 @@ export function describe(part, fine) {
 }
 
 export const COUNTS = { every: EVERY.length, main: MAIN.length };
+
+// Tints, so that neighbours can be told apart: the brain by its regions (a colour to each lobe, a shade of it to each
+// fold; the brainstem, the deep nuclei and the ventricles their own), the nerves each its own colour from the spine to the last
+// branch, neighbours far apart. All muted, and kept away from the yellow of a pick, the blue of one right, the red of a wrong
+// answer and the violet of one left out of the set. By item (EVERY), and by name for what is only shown.
+const TINTS = {
+  // frontal lobe: rose
+  sfg: 0xd9a097, mfg: 0xc98a82, ifg: 0xe0aea6, precentral: 0xb8776f, orbital: 0xd0958d,
+  // parietal lobe: sage
+  postcentral: 0x8fae83, spl: 0xa9c29b, supramarginal: 0x9ab88d, angular: 0x7f9f76,
+  // temporal lobe: teal
+  stg: 0x78aaa3, mtg: 0x8fbdb5, itg: 0x6b9a95, fusiform: 0x83b0ac,
+  occipital: 0xb492ab,
+  // the folds round the middle, and what works with them: terracotta
+  insula: 0xc98f62, cingulate: 0xd49b6d, parahippocampal: 0xb97f55, hippocampus: 0xc47a4e, amygdala: 0xa9694a, fornix: 0xdcae84, mammillary: 0xb5805f, 'septum-pellucidum': 0xe2c7a6,
+  // the bridges and bundles of fibres: ivory
+  'corpus-callosum': 0xe6dcc3, 'anterior-commissure': 0xd8ccae, 'internal-capsule': 0xdfd3b6,
+  // the deep nuclei
+  caudate: 0x6f9f8a, putamen: 0x86b296, pallidus: 0xa8c9a4, thalamus: 0xc48794, lgb: 0xb27584, mgb: 0xd6a0ab, hypothalamus: 0xa8785e, pituitary: 0xd98f7a, pineal: 0x8d6d86,
+  // the ventricles: slate
+  'lateral-ventricles': 0x7e8fa8, 'third-ventricle': 0x6c7d97, 'fourth-ventricle': 0x8d9db4, 'choroid-plexus': 0xb0606a,
+  // brainstem and cerebellum
+  midbrain: 0xc9a77a, peduncles: 0xd8b98e, 'superior-colliculi': 0xb39166, 'inferior-colliculi': 0xdcc39c, pons: 0xb98c66, medulla: 0xd3ab82, cerebellum: 0x9a9fbf,
+  // cranial nerves
+  olfactory: 0xc9ae7a, optic: 0xdd9a5e, 'optic-chiasm': 0xe4ab78, 'optic-tract': 0xcb8a50, oculomotor: 0x74b08c, trochlear: 0xd48aa0, trigeminal: 0xd9c9a0, ophthalmic: 0x6fb0ac, maxillary: 0x9cbf74, mandibular: 0xe0935f, abducens: 0x929cd0,
+  facial: 0xd987a6, vestibulocochlear: 0xa8ad62, glossopharyngeal: 0x5fa8a0, vagus: 0x7dbb85, accessory: 0xdf9a62, hypoglossal: 0xb887b4,
+  // the cord and what leaves it: the roots that move orange, the roots that feel teal
+  'spinal-cord': 0xe8dcbc, 'cauda-equina': 0xd9c08c, 'anterior-roots': 0xd98a58, 'posterior-roots': 0x6fb3ac, 'spinal-ganglia': 0x4f938e, 'sympathetic-trunk': 0xcf7f9f, intercostal: 0x93ab84,
+  // shoulder and arm
+  'brachial-plexus': 0xe3c39a, suprascapular: 0xa3b765, 'long-thoracic': 0x62b0a2, 'dorsal-scapular': 0xb98ab8, subclavian: 0x8fa0cf, pectoral: 0xd98b9b, subscapular: 0x86b574, thoracodorsal: 0xd59a55,
+  axillary: 0xd77f98, musculocutaneous: 0xb3b863, radial: 0xd67f62, median: 0x72c08a, ulnar: 0x939ddb, 'medial-cutaneous-arm': 0xc79ab6, 'medial-cutaneous-forearm': 0x5cb3b3,
+  // pelvis and leg
+  iliohypogastric: 0xa9b566, ilioinguinal: 0xd38aa6, genitofemoral: 0x62b0a2, lfcn: 0xc49ac0, femoral: 0x74bd84, saphenous: 0x58b0b4, obturator: 0xd8809a, 'superior-gluteal': 0xb3b863, 'nerve-piriformis': 0x929cd0, 'nerve-qf': 0xd59a55,
+  pfcn: 0x9dbb78, pudendal: 0xb783b0, sciatic: 0xe6cf9f, tibial: 0xd67f62, sural: 0xaeb966, 'common-fibular': 0x939ddb, 'deep-fibular': 0x5fb5a4, 'superficial-fibular': 0xd985a4, 'medial-plantar': 0x78bf86, 'lateral-plantar': 0xb79ad0,
+};
+const SHOWN_TINTS = { 'white matter structure of cerebral hemisphere': 0xe3d9c1, 'cerebral aqueduct': 0x7e8fa8, habenula: 0xa66f7c, 'stria medullaris of thalamus': 0xe0d0ae, 'stria terminalis': 0xd6be98, 'lamina terminalis': 0xcbb590, 'posterior commissure': 0xd8ccae };
+// The colour of a mesh, by its base.
+export const tintOf = (base) => { const d = everyItem(base); return (d ? TINTS[d.id] : SHOWN_TINTS[base]) ?? null; };

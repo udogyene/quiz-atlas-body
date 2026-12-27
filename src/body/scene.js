@@ -218,7 +218,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
   const bony = (color, more) => new MeshStandardMaterial({ color, roughness: 0.62, metalness: 0, ...more });
   // The colour of each layer's items: bone, a muscle's dusky rose, the nervous system's pale
   // apricot (all kept well away from the yellow of a pick, the red of a wrong answer and the blue
-  // of a right one; each organ has its own tint); and of one under the pointer, or one of the last
+  // of a right one; each organ, nerve and part of the brain has its own tint); and of one under the pointer, or one of the last
   // few to name.
   const ITEMS = {}, HOVERS = {}, REMAINS = {};
   for (const [k, color] of Object.entries(ITEM_COLORS)) {
@@ -352,22 +352,22 @@ export function createBody({ game: firstGame, stage, overlay }) {
       if (out.length() < 0.03) out.set(0, 0, part.group === 'spine' ? -1 : 1);
       else out.normalize();
       // (`pose`: the pose whose positions the mesh holds, null for the way the body stands.)
-      mesh.userData = { part, source, at, item: null, xitem: null, index: 0, about: null, centre, radius: g.boundingSphere.radius, out, ghost: false, glass: false, shown: false, tint: source === 'organs' ? tintFor(part.base) : null, pose: null };
+      mesh.userData = { part, source, at, item: null, xitem: null, index: 0, about: null, centre, radius: g.boundingSphere.radius, out, ghost: false, glass: false, shown: false, tint: source === 'organs' || (source === 'nerves' && part.kind === 'neural') ? tintFor(SETS[source], part.base) : null, pose: null };
       if (part.base === 'eyeball') { mesh.userData.eyes = true; mesh.onBeforeRender = aimEyes; }
       scene.add(mesh);
       meshes.push(mesh);
     }
   }
-  // Organs: each organ in its own tint (organs.js), one material per colour.
+  // Each organ, and each nerve and part of the brain, in its own tint (organs.js, nerves.js), one material per colour.
   const tints = new Map();
-  function tintFor(base) {
-    const color = ORGAN_SET.tintOf(base);
+  function tintFor(set, base) {
+    const color = set.tintOf(base);
     if (color === null) return null;
     if (!tints.has(color)) tints.set(color, bony(color, { roughness: 0.55 }));
     return tints.get(color);
   }
   // A mesh's colour when nothing marks it. Exploring, every part of a layer that is on has its
-  // layer's colour (or, an organ, its own tint); in a quiz the parts not asked are darker, and the
+  // layer's colour (or, an organ or a nerve, its own tint); in a quiz the parts not asked are darker, and the
   // skeleton under the muscles or nerves is the plain bone of a guide.
   const onLayer = (src) => (EXPLORE ? layersOn.has(src) : src === system);
   function plainMaterial(m) {
@@ -377,7 +377,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
     if (u.item && !u.item.pseudo && onLayer(src)) return u.tint || ITEMS[src];
     if (k === 'bone') return !onLayer(src) ? MATS.bone : EXPLORE ? ITEMS.skeleton : MATS.dim;
     if (k === 'muscle') return EXPLORE ? ITEMS.muscles : MATS.muscle;
-    if (k === 'neural') return EXPLORE ? ITEMS.nerves : MATS.neural;
+    if (k === 'neural') return EXPLORE ? u.tint || ITEMS.nerves : MATS.neural;
     if (k === 'organ') return src === 'nerves' ? MATS.eye : EXPLORE ? u.tint || ITEMS.organs : MATS.organ;
     return MATS[k] || MATS.dim; // tooth, cartilage, tendon, skin
   }
@@ -1240,6 +1240,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
     if (disposed) return;
     const dt = Math.min(50, now - lastFrame);
     lastFrame = now;
+    if ('covered' in stage.dataset) { requestAnimationFrame(tick); return; } // (a page lies over it: nothing to draw, src/reader.js)
     if (spring.active) {
       spring.step(dt);
       dirty = true;
