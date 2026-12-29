@@ -874,12 +874,12 @@ export function createBody({ game: firstGame, stage, overlay }) {
     const top = Math.min(...it.meshes.map((m) => m.userData.part.layer || 99));
     if (peel >= top) setPeel(top - 1);
   }
-  function frame(it, part) {
+  function frame(it, part, ms = 560) {
     settle();
     reveal(it);
     framed = { it, part };
     onLocked(it, part);
-    flyTo(arrive(fitItem(it, part)), 560);
+    flyTo(arrive(fitItem(it, part)), ms);
   }
   function refit() {
     if (framed && quiz.selected === framed.it) flyTo(arrive(fitItem(framed.it, framed.part)), 320);
@@ -1709,7 +1709,8 @@ export function createBody({ game: firstGame, stage, overlay }) {
   }
 
   // ---------------------------------------------------------------- start and end
-  const resizer = new ResizeObserver(resize);
+  // (A canvas given a new size is blank until drawn: drawn at once, so no blank frame shows.)
+  const resizer = new ResizeObserver(() => { resize(); if (disposed) return; applyCamera(); layoutOverlay(); if (within) within.draw(scene); else renderer.render(scene, camera); });
   resizer.observe(stage);
   resize();
   Object.assign(view, homeView());
@@ -1879,6 +1880,30 @@ export function createBody({ game: firstGame, stage, overlay }) {
     else { syncSpot(); requestRender(); }
   }
   const alive = (h) => layersOn.has(h.layer);
+  // Search (src/search.js): a thing it found, as a tap on it gives it; a promise (null: not here).
+  // A part of the Every sets (`bases`) is told as the item it is in, framed on that part; inside an
+  // opened organ, its parts. `turnTo` frames it, and first lays it bare: the muscles over it
+  // peeled away, the skull see-through for a bone inside it. `layersFor`: its layer, and of those
+  // on none further in, which would turn it to glass.
+  function find(t) {
+    if (within && !leaving) {
+      const it = within.items.find((x) => x.id === t.id);
+      return Promise.resolve(it ? { layer: t.layer, item: it, part: 0 } : null);
+    }
+    const it = (explore[t.layer] || []).find((x) => x.id === t.id);
+    if (!it) return Promise.resolve(null);
+    const own = t.bases ? it.meshes.filter((m) => t.bases.includes(m.userData.part.base)) : it.meshes;
+    return Promise.resolve({ layer: t.layer, item: it, part: Math.max(0, it.meshes.indexOf(own[0])), own });
+  }
+  function turnTo(h) {
+    if (within || !h.item.meshes) return;
+    const own = h.own || h.item.meshes;
+    const top = Math.min(...own.map((m) => m.userData.part.layer || 99));
+    if (top < 99 && peel < top - 1 && peelable.includes(h.layer)) setPeel(top - 1);
+    if (h.layer === 'skeleton' && !xray && skullSolid() && own.every((m) => m.userData.part.group === 'skull' && !inShell(m))) setXray(true);
+    frame(h.item, h.part, 1100); // (a gentler move than a quiz's, from wherever the view was)
+  }
+  const layersFor = (key, on) => [...on.filter((k) => DEPTH[k] < DEPTH[key]), key];
 
   // ---------------------------------------------------------------- inside an organ
   // An organ with an entry in inside-parts.js can be opened while exploring (inside.js): from its
@@ -2214,7 +2239,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
       }
     },
     explore: {
-      setLayers, hitsAt, about, select, alive,
+      setLayers, hitsAt, about, select, alive, find, turnTo, layersFor, get moving() { return spring.active; },
       // The poses there are, moving into one ('' for the way the body stands), and the one it is in.
       poses: POSES.map((p) => ({ id: p.id, name: p.name, sanskrit: p.sanskrit })),
       setPose,
