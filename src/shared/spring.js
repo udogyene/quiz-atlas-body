@@ -9,6 +9,8 @@ export function createSpring(view, { log = [], eps = {}, baseEps = 2e-6 } = {}) 
     get active() { return motion !== null; },
     // Is this key on its way somewhere?
     moving(key) { return !!motion && key in motion.keys; },
+    // Where this key is headed, or, at rest, where it is.
+    goal(key) { return this.moving(key) ? (isLog(key) ? Math.exp(motion.keys[key].to) : motion.keys[key].to) : view[key]; },
     to(target, ms) {
       if (!motion) motion = { omega: 5200 / ms, keys: {} };
       for (const k of Object.keys(target)) {

@@ -167,7 +167,7 @@ m('levatores-costarum', 'Levatores costarum', ['set of levatores costarum breves
 m('transversus-thoracis', 'Transversus thoracis', ['transversus thoracis'], [],
   'A thin muscle on the inside of the front of the chest wall. It pulls the ribs down.');
 m('diaphragm', 'Diaphragm', ['diaphragm'], [],
-  'The dome of muscle under the lungs, the main muscle of breathing. It flattens to draw air in. A hiccup is a sudden spasm of it, cut short as the vocal cords snap shut.');
+  'The dome of muscle under the lungs, the main muscle of breathing. It tightens and moves down to draw air in. A hiccup is a sudden spasm of it, cut short as the vocal cords snap shut.');
 
 // ---------------------------------------------------------------- abdomen and pelvis
 m('rectus-abdominis', 'Rectus abdominis', ['rectus abdominis'], ['abs', 'six pack', 'sixpack', 'abdominals'],

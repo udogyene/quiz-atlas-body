@@ -63,6 +63,9 @@ None of them has endorsed this work.
 - **From the Human Reference Atlas**: the kidney fitted to this body's, cut open, simplified; one flap cut from the
   heart's mitral valve and one from its tricuspid valve, each fitted to this heart's ring, stretched to meet the
   other flaps, and shut.
+- **In the opened lungs**: everything past the branches of the segments is made here, not scanned: the finer airways are grown
+  by rule into each lobe (`build/build-airways.mjs`), and the bronchiole and the alveoli are models after textbook diagrams
+  (`build/build-bronchiole.mjs`, `build/build-alveoli.mjs`), which breathe by textbook volumes (`src/body/breath.js`).
 - **In the opened heart**: the ends of the aorta and the pulmonary trunk bent onto their valves; the great vessels' pieces joined
   into one surface each, carried onto the atria's openings, and moved off each other and the atria where they overlapped
   (`build/heart-vessels.mjs`; in the closed heart too, `build/closed-heart.mjs`); and the movement of every part in a beat, which is modelled, not measured (`build/build-beat.mjs`); and the blood's way through

@@ -13,12 +13,15 @@
 // organ is drawn.
 import {
   Scene, Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, HemisphereLight, DirectionalLight, DoubleSide, Color, Matrix4,
-  BufferAttribute, BufferGeometry, GreaterDepth, WebGLRenderTarget, HalfFloatType, ShaderMaterial, PlaneGeometry, OrthographicCamera, Vector2, Vector3, Quaternion,
+  BufferAttribute, BufferGeometry, GreaterDepth, WebGLRenderTarget, HalfFloatType, ShaderMaterial, PlaneGeometry, OrthographicCamera, Vector2, Vector3, Quaternion
 } from 'three';
 
 import { aimEyes, eyeMaterial, paintEye } from './eyes.js';
-import { createMotion, shiftsAt } from './motion.js';
+import { createClock, createMotion, shiftsAt } from './motion.js';
 import { createFlow } from './flow.js';
+import { createAirways } from './airways.js';
+import { createCloseUp } from './closeup.js';
+import { breath as breathing } from './breath.js';
 
 const clamp01 = (t) => Math.min(1, Math.max(0, t));
 const ease = (t) => t * t * (3 - 2 * t);
@@ -166,7 +169,8 @@ export function mendNormals(parts, crease) {
 
 // `parts`: the decoded file; `organ`: its entry in inside-parts.js; `marks`: the colour of a pick.
 // `whole`: the body's own mesh of it, for an organ that is shown as that when it is closed (`asIs`).
-export function createInside({ parts, organ, place, renderer, camera, pick, whole }) {
+// `fine`: the lungs' finer airways (airways.js), where the organ has them and they have come.
+export function createInside({ parts, organ, place, renderer, camera, pick, whole, fine }) {
   const scene = new Scene();
   scene.background = renderer.getClearColor(new Color()).clone();
   scene.add(new HemisphereLight(0xeef2ff, 0x4a4d57, 1.7)); // the same light as the body's
@@ -247,6 +251,53 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
   for (const m of body.children) if (m.userData.of) follow(m, m.userData.of);
   const flow = motion && parts.flow && organ.flow ? createFlow({ flow: parts.flow, shifts: shiftsAt(parts.motion), course: organ.motion, look: organ.flow, parent: body }) : null;
 
+  // The finer airways: drawn by how near the view is, and told about branch by branch (airways.js).
+  const airways = fine ? createAirways({ tree: fine, pick, tints: fine.parts.map((base) => (organ.parts.find((x) => x.base === base) || {}).tint) }) : null;
+  if (airways) body.add(airways.group);
+  const figures = (list) => list.map(([label, value]) => ({ label, value }));
+  let twig = null; // the item of the branch last asked about
+  const twigItem = (i) => (twig && twig.fine === i ? twig : (twig = { id: 'in:airway', fine: i, ...airways.about(i), layer: 'organs', inside: true, dot: '#c4a68a', meshes: [] }, twig.stats = figures(twig.stats), twig));
+  // What the airways lead to, close up (closeup.js): one model, which stands at the end of the drawn branch that the
+  // view is nearest to, once the view is near enough, and grows out of it as the view comes on, while the lungs go dark.
+  // (`leads`: the button's words on a part from which the way goes on, to what the model itself leads to: `further`.)
+  const small = Object.fromEntries((organ.small || []).map((p) => [p.base, { ...p, layer: 'organs', inside: true, close: true, leads: parts.further && !p.last ? organ.onward : null, dot: '#' + new Color(p.tint).getHexString(), meshes: [] }]));
+  const close = airways && parts.close ? createCloseUp({ model: parts.close, further: parts.further || null, items: small, pick, renderer, course: organ.breathes ? breathing : null }) : null;
+  // What the models do as the lungs breathe (breathing.js), and its clock: it waits for play, and there is something to play once they stand.
+  const breath = close && close.breathing ? createClock(breathing) : null;
+  const SEEN = [0.14, 0.07]; // metres from the eye to what it looks at: the model begins to show, and is whole
+  const near = { tip: -1, shown: 0, pinned: false, last: 0 };
+  const inv = new Matrix4(), spot3 = new Vector3(), eye3 = new Vector3(), way3 = new Vector3(), up3 = new Vector3();
+  const local = (p, out) => out.copy(p).applyMatrix4(inv.copy(body.matrixWorld).invert());
+  // The branch that leads to the model, drawn with it: it narrows to the model's width and winds its muscle as the
+  // model does, and over its last stretch the model's own skin is carried back along it (so, anew whenever the model
+  // is turned).
+  const UNDER = 0.00003; // (the branch's own end lies that far under the model's skin, which is drawn on along it)
+  const led = () => { close.attach(airways.lead(near.tip, close.wide - UNDER, close.tones, close.ribbons())); close.lengthen(airways.curve(near.tip, close.wide - UNDER)); };
+  function stand(tip) {
+    near.tip = tip;
+    if (breath) close.breathing.prepare(); // (worked out beside everything else, once)
+    close.place(airways.end(tip), airways.endWay(tip), local(camera.position, eye3).sub(airways.end(tip)));
+    led();
+  }
+  // Each frame: `aim` is the view (tx, ty, tz the point looked at, dist how far the eye is from it). True while it changes.
+  function tend(aim) {
+    const now = performance.now(), dt = Math.min(100, now - (near.last || now)); near.last = now;
+    const focus = local(spot3.set(aim.tx, aim.ty, aim.tz), spot3);
+    let want = near.tip;
+    // (The view has left the model when that is out of the picture, not as soon as something else is in the middle of it.)
+    const left = near.tip < 0 || close.middle().distanceTo(focus) > Math.max(close.radius * 1.4, close.radius + aim.dist * 0.3);
+    if (near.pinned && near.tip >= 0) {
+      if (near.shown >= 1 && left) near.pinned = false;
+    } else if (left) want = aim.dist < SEEN[0] ? airways.tipNear(focus, false, 0.012) : -1;
+    // (One gives way before another stands: it follows the zoom as it grows, and goes quickly.)
+    if (near.shown <= 0 && want !== near.tip) { if (want >= 0) stand(want); else near.tip = -1; }
+    const goal = want === near.tip && want >= 0 ? ease(clamp01((SEEN[0] - aim.dist) / (SEEN[0] - SEEN[1]))) : 0, before = near.shown;
+    near.shown = goal >= near.shown ? Math.min(goal, near.shown + dt / 300) : Math.max(goal, near.shown - dt / 200);
+    close.set(near.shown);
+    airways.hold(near.shown > 0.001 ? near.tip : -1, near.shown);
+    return near.shown !== before || near.shown !== goal || want !== near.tip;
+  }
+
   // The eye, closed, is the eye the body shows, whole and uncut (eyes.js); it fades as the model
   // under it opens. (Of its mesh of two eyes, the left one: the first half of its faces.)
   let cover = null;
@@ -280,6 +331,8 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
     if (item) for (const m of item.meshes) if (!m.userData.front) { const copy = follow(new Mesh(m.geometry, through), m); copy.renderOrder = 5; spot.add(copy); }
     for (const it of [selected, item]) if (it) for (const m of it.meshes) { m.material = material(m, it === item); if (it.outer) m.renderOrder = runs && it !== item ? 0.9 : 0; }
     selected = item;
+    if (airways) airways.select(item && item.fine !== undefined ? item.fine : null);
+    if (close) close.select(item && item.close ? item : null);
     settle();
   }
 
@@ -365,6 +418,8 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
     rider.matrix.copy(camera.matrixWorld);
     rider.matrixWorldNeedsUpdate = true;
     const onto = (t, f) => { renderer.setRenderTarget(t); try { return f(); } finally { renderer.setRenderTarget(null); } };
+    if (close) await close.warm(body.matrixWorld, camera); // (what only shows from close by has its programs built as well)
+    if (gone) return;
     sizeTarget(programs);
     for (const picture of [true, false]) {
       await onto(picture ? target : null, () => renderer.compileAsync(scene, camera)); // (built beside the page's own work where the browser can)
@@ -399,39 +454,110 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
     renderer.autoClear = auto;
   }
   // Draws the frame: the organ alone, or, on the way in or out, over the body's `scene`.
-  function draw(under) {
+  // (`aim`: the view, for what depends on how near it is. True if it has to be drawn again at once.)
+  function draw(under, aim) {
     rider.matrix.copy(camera.matrixWorld);
     rider.matrixWorldNeedsUpdate = true;
     if (flow) flow.update(motion.phase, motion.speed.rate, motion.weights, state.flow);
+    let again = false;
+    if (airways) {
+      body.updateWorldMatrix(true, false);
+      if (aim && close) again = tend(aim);
+      airways.update(camera, renderer.getDrawingBufferSize(size).y, aim ? aim.dist : 1, renderer.getPixelRatio());
+    }
     if (state.shown >= 1) {
       if (target) { target.dispose(); target = null; }
       renderer.render(scene, camera);
-      return;
+      if (breath) close.breathing.update(breath, state.flow);
+      if (close) close.draw(body.matrixWorld, camera, aim);
+      return again;
     }
     renderer.render(under, camera);
-    if (state.shown <= 0) return;
+    if (state.shown <= 0) return again;
     sizeTarget();
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
     blend(state.shown);
+    return again;
   }
 
   // What a ray meets: the first solid part, and the glass ones it went through on the way.
   function hits(ray) {
-    const out = [];
+    const out = [], thin = airways && airways.hit(ray.ray);
+    if (close && near.shown > 0.5) { // (the model is what is looked at: the lungs behind it are in the dark)
+      const h = close.hit(ray);
+      return h ? [{ item: h.item, part: 0, solid: true }] : [];
+    }
     for (const h of ray.intersectObjects(motion ? motion.now() : meshes, false)) {
       const u = h.object.userData;
+      if (thin && thin.distance < h.distance && !out.some((o) => o.item.fine !== undefined)) { out.push({ item: twigItem(thin.i), part: 0, solid: true }); if (!(u.front && state.open > 0.5)) break; }
       // (`through`: a part that a tap goes through though it is drawn: the vitreous fills the eye.)
       const see = (u.front && state.open > 0.5) || u.item.through || (u.item.clear && !u.item.firm && !u.cut);
       if (!out.some((o) => o.item === u.item)) out.push({ item: u.item, part: u.item.meshes.indexOf(u.of || h.object), solid: !see });
       if (!see) break;
     }
+    if (thin && !out.some((o) => o.solid)) out.push({ item: twigItem(thin.i), part: 0, solid: true });
     return out.sort((a, b) => b.solid - a.solid);
   }
 
+  // How near the eye may come to a point (in the scene's frame): to within a couple of millimetres where the model
+  // stands, or will when the view that is on its way to it gets there, and to a few centimetres elsewhere in the lungs. Null: as near as to any opened organ.
+  function closest(p) {
+    if (!airways || !close) return null;
+    if (near.tip >= 0 && (near.shown > 0 || near.pinned)) { const far = close.middle().distanceTo(local(p, spot3)) - close.radius; return far <= 0 ? close.nearest(local(p, spot3)) : Math.min(0.05, 0.0018 + far * 8); }
+    const far = airways.tipNear(local(p, spot3), true, 0.012);
+    return Math.min(0.05, 0.02 + far * 2.5);
+  }
+  // Whether the model stands and is what is looked at: the lungs behind it are only its background then, for a tap
+  // (`hits`) and for a pinch alike.
+  const stands = () => !!close && near.tip >= 0 && near.shown > 0.5;
+  // What a pinch there is going to, in the scene's frame. While the model stands, always a piece of it: the one the ray
+  // meets, or, in a gap or beside it, the one it passes nearest to; never a branch behind. Else a drawn branch, or null.
+  function under(ray) {
+    if (!airways) return null;
+    if (stands()) { const h = close.hit(ray); return h ? h.point.clone() : close.beside(ray.ray); }
+    const b = airways.hit(ray.ray, 3);
+    return b ? ray.ray.at(b.distance, new Vector3()) : null;
+  }
+  // Where the view should go when it can come no nearer to the point `p` (in the scene's frame) it looks at: the end
+  // of the nearest drawn branch, where the model will stand. Or null: there is none near, or the model stands already,
+  // and the view stays at the piece of it that it has come to.
+  function pull(p) {
+    if (!airways || !close) return null;
+    if (stands()) return null;
+    const tip = airways.tipNear(local(p, spot3), false, 0.04);
+    return tip < 0 ? null : airways.end(tip).applyMatrix4(body.matrixWorld);
+  }
+  // The way down from a branch (an item of the airways): the model is stood at the end of a last drawn branch that
+  // it leads to, and stays there. And on from a part of the model (stage 2): to what the model itself leads to, the
+  // alveoli at its end. (`item.stage`, with a branch: straight on to that.) Gives the way that branch ends, in the scene's frame, whether the model is newly stood there
+  // (`fresh`), and the stage; `facing` then turns it to where the eye will be.
+  function descend(item) {
+    if (!airways || !close || !item) return null;
+    let fresh = false, stage = 1;
+    if (item.fine !== undefined) {
+      const tip = airways.descend(item.fine, local(camera.position, eye3));
+      if (item.stage) stage = item.stage;
+      if (tip !== near.tip || near.shown <= 0) { near.shown = 0; stand(tip); fresh = true; } // (while it is not to be seen, it can be turned)
+      near.pinned = true;
+    } else if (item.close && near.tip >= 0) { if (item.leads) stage = 2; near.pinned = true; } else return null;
+    return { way: airways.endWay(near.tip).transformDirection(body.matrixWorld), fresh, stage };
+  }
+  // The model, turned so that its fork lies open to an eye that way off (`toEye`, a direction in the scene's frame;
+  // without, as it stands): what is flown to (stage 1 the bronchiole with what hangs on it, 2 the alveoli), as a middle,
+  // the corners of a box and balls, in the scene's frame; and whether the way leads on from there.
+  function facing(toEye, stage = 1) {
+    if (toEye) { close.place(airways.end(near.tip), airways.endWay(near.tip), way3.copy(toEye).transformDirection(inv.copy(body.matrixWorld).invert())); led(); }
+    const b = close.frame(stage), scale = body.matrixWorld.getMaxScaleOnAxis();
+    return { at: b.at.applyMatrix4(body.matrixWorld), corners: b.corners.map((p) => p.applyMatrix4(body.matrixWorld)), balls: b.balls.map((o) => ({ at: o.at.applyMatrix4(body.matrixWorld), reach: o.reach * scale })), onward: stage === 1 && !!parts.further };
+  }
+  // What is told on arriving there, and, where the way leads on, the button's words and a part to go on from.
+  const told = (stage) => (stage === 2 ? organ.arrived2 : { ...organ.arrived, ...(parts.further ? { onward: organ.onward, item: Object.values(small).find((x) => x.leads) } : {}) });
   return {
-    organ, items, meshes, body, state, motion, flow, go, step, draw, hits, select, prepare,
+    organ, items, deep: close ? Object.values(small) : [], meshes, body, // (`deep`: the parts of the models close up)
+    state, motion, flow, breath, airways, close, near, closest, descend, facing, told, stands, under, pull, go, step, draw, hits, select, prepare,
+    free() { near.pinned = false; },
     get moving() { return Object.keys(moves).length > 0; },
     dispose() {
       gone = true;
@@ -447,6 +573,8 @@ export function createInside({ parts, organ, place, renderer, camera, pick, whol
       // there for the next. They go with the renderer.)
       quad.geometry.dispose();
       if (flow) flow.dispose();
+      if (airways) airways.dispose();
+      if (close) close.dispose();
       if (target) target.dispose();
     },
   };

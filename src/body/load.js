@@ -12,6 +12,7 @@
 import { BufferGeometry, BufferAttribute } from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { eyesFrom } from './eyes.js';
+import { treeOf } from './airways.js';
 
 // The meshes travel as base64 text inside the JSON.
 function bytes(base64) {
@@ -169,4 +170,66 @@ export function loadInside(organ) {
       .catch((err) => { insides[organ] = null; throw err; });
   }
   return insides[organ];
+}
+
+// The lungs' finer airways (airways.js; build/build-airways.mjs), fetched once the lungs are opened and kept.
+let airways = null;
+export function loadAirways() {
+  if (!airways) {
+    airways = Promise.all([loadSkeleton(), fetchJson('airways.json')]).then(([s, data]) => {
+      const q = new Int16Array(data.n * 4);
+      MeshoptDecoder.decodeVertexBuffer(new Uint8Array(q.buffer), data.n, 8, bytes(data.v));
+      return treeOf(data, q, s.frame);
+    }).catch((err) => { airways = null; throw err; });
+  }
+  return airways;
+}
+
+// A model in its own frame (public/inside-<name>.json, made by a build script of its own: the bronchiole's is
+// build/build-bronchiole.mjs): its parts in metres as they were modelled, each corner with its normal and with
+// how shaded it lies (its colour: white in the open, darker in a crease). Fetched when first wanted and kept.
+const models = {};
+export function loadModel(name) {
+  if (!models[name]) {
+    models[name] = Promise.all([fetchJson(`inside-${name}.json`), MeshoptDecoder.ready]).then(([records]) => {
+      const [x0, y0, z0, x1, y1, z1] = records[0].bbox, lo = [x0, y0, z0], step = [(x1 - x0) / 65535, (y1 - y0) / 65535, (z1 - z0) / 65535];
+      const parts = records.slice(1).map((p) => {
+        const n = p.vn, q = new Uint16Array(n * 4), o = new Int16Array(n * 2), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), shade = new Float32Array(n * 3), across = new Float32Array(n);
+        MeshoptDecoder.decodeVertexBuffer(new Uint8Array(q.buffer), n, 8, bytes(p.v));
+        MeshoptDecoder.decodeVertexBuffer(new Uint8Array(o.buffer), n, 4, bytes(p.n));
+        const more = p.x ? new Uint8Array(n * 4) : null; // (four more bytes a corner, where the file has them: build-alveoli.mjs says what)
+        if (more) MeshoptDecoder.decodeVertexBuffer(more, n, 4, bytes(p.x));
+        for (let i = 0; i < n; i++) {
+          for (let k = 0; k < 3; k++) { pos[i * 3 + k] = (lo[k] + q[i * 4 + k] * step[k]) / 1000; shade[i * 3 + k] = (q[i * 4 + 3] >> 8) / 255; }
+          across[i] = (q[i * 4 + 3] & 255) / 127.5 - 1;
+          let x = o[i * 2] / 1023, y = o[i * 2 + 1] / 1023; const z = 1 - Math.abs(x) - Math.abs(y);
+          if (z < 0) [x, y] = [(1 - Math.abs(y)) * (x < 0 ? -1 : 1), (1 - Math.abs(x)) * (y < 0 ? -1 : 1)];
+          const l = Math.hypot(x, y, z) || 1;
+          nor[i * 3] = x / l; nor[i * 3 + 1] = y / l; nor[i * 3 + 2] = z / l;
+        }
+        const idx = p.iw === 4 ? new Uint32Array(p.in) : new Uint16Array(p.in);
+        MeshoptDecoder.decodeIndexBuffer(new Uint8Array(idx.buffer), p.in, p.iw, bytes(p.i));
+        const g = new BufferGeometry();
+        g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 3)); g.setAttribute('color', new BufferAttribute(shade, 3));
+        if (p.kind === 'skin') g.setAttribute('aAcross', new BufferAttribute(across, 1)); // (how far across a ribbon of muscle: 0 at its edge, 1 on its crest)
+        if (more) g.setAttribute('aMore', new BufferAttribute(more, 4));
+        g.setIndex(new BufferAttribute(idx, 1));
+        g.computeBoundingSphere();
+        return { base: p.base, kind: p.kind, geometry: g };
+      });
+      const mm = (l) => l.map((x) => x / 1000);
+      const head = records[0];
+      if (!head.ends) { // (what carries on from another model: the alveoli; and what moves there with the breath, breathing.js)
+        const B = head.blood, places = B && new Uint16Array(B.places * 4), stretches = B && new Uint16Array(B.stretches * 4);
+        if (B) { MeshoptDecoder.decodeVertexBuffer(new Uint8Array(places.buffer), B.places, 8, bytes(B.v)); MeshoptDecoder.decodeVertexBuffer(new Uint8Array(stretches.buffer), B.stretches, 8, bytes(B.s)); }
+        return {
+          parts, box: mm(head.bbox), at: mm(head.at),
+          bunches: head.bunches.map((b) => ({ ...b, at: mm(b.at), reach: b.reach / 1000, neck: b.neck && mm(b.neck), rooms: b.rooms && b.rooms.map(mm) })),
+          breath: B && { lines: head.lines.map(mm), space: head.space / 1000, air: head.air.map((a) => ({ kind: a.kind, p: mm(a.p) })), blood: { ...B, box: mm(B.box), capillary: B.capillary / 1000, places, stretches } },
+        };
+      }
+      return { parts, at: mm(records[0].at), fork: mm(records[0].fork), box: mm(records[0].bbox), wide: records[0].ends[0][6] / 1000, way: records[0].ends[0].slice(3, 6).map((x) => -x), up: records[0].up, ribbons: records[0].ribbons, cuts: records[0].ends.slice(1).map((e) => ({ at: mm(e.slice(0, 3)), out: e.slice(3, 6) })) }; // (`cuts`: where its other ends are, and which way each faces) // (`wide`: its half-width where it starts, ribbons apart; `way`, `up`: how its stem runs there and what its ribbons' angles are counted from; `ribbons`: how they wind)
+    }).catch((err) => { models[name] = null; throw err; });
+  }
+  return models[name];
 }

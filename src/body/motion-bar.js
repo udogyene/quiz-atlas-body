@@ -11,8 +11,8 @@ const ICONS = {
 };
 const el = (tag, id, parent, more = {}) => { const e = Object.assign(document.createElement(tag), { id, ...more }); parent.appendChild(e); return e; };
 
-// `parent`: where it goes; `redraw`: asks for a frame. `show(motion, flow)` puts it up for an organ's motion, `show(null)` away.
-export function createMotionBar(parent, { redraw, on }) {
+// `parent`: where it goes; `redraw`: asks for a frame; `begun` (or none): called when play is pressed. `show(motion, flow)` puts it up for an organ's motion, `show(null)` away.
+export function createMotionBar(parent, { redraw, on, begun = null }) {
   const bar = el('div', 'motion', parent, { hidden: true });
   bar.setAttribute('role', 'group');
   const speeds = el('div', 'motion-speeds', bar, { hidden: true });
@@ -36,10 +36,11 @@ export function createMotionBar(parent, { redraw, on }) {
     speed.textContent = motion.speed.label;
     speed.setAttribute('aria-label', `Speed: ${motion.speed.label}, ${motion.speed.sub}`);
     for (const b of speeds.children) b.setAttribute('aria-pressed', String(b.dataset.id === motion.speed.id));
-    strip.hidden = motion.playing && motion.speed.slow === 1;
-    flowBtn.hidden = !flow;
-    if (flow) { flowBtn.setAttribute('aria-pressed', String(flow.on)); flowBtn.setAttribute('aria-label', `Show the way the ${flow.word} takes`); }
-    key.hidden = !(flow && flow.on);
+    const waits = !flow || !!(flow.waits && flow.waits()); // (what flows only while the rest moves has no switch before that)
+    flowBtn.hidden = waits;
+    strip.hidden = (motion.playing && motion.speed.slow === 1) || !!(flow && waits);
+    if (flow) { flowBtn.setAttribute('aria-pressed', String(flow.on)); flowBtn.setAttribute('aria-label', flow.label || `Show the way the ${flow.word} takes`); }
+    key.hidden = waits || !flow.on;
     at = -1;
     follow();
   }
@@ -59,11 +60,11 @@ export function createMotionBar(parent, { redraw, on }) {
   }
   const openSpeeds = (open) => { speeds.hidden = !open; speed.setAttribute('aria-expanded', String(open)); };
 
-  on(play, 'click', () => { if (!motion) return; if (motion.playing) motion.pause(); else motion.play(); redraw(); });
+  on(play, 'click', () => { if (!motion) return; if (motion.playing) motion.pause(); else { motion.play(); if (begun) begun(); } redraw(); });
   on(speed, 'click', () => openSpeeds(speeds.hidden));
   on(speeds, 'click', (e) => { const b = e.target.closest('button'); if (!b || !motion) return; motion.setSpeed(b.dataset.id); redraw(); });
   // Drawing the finger along it holds the beat there; let go, it stays (press play to go on).
-  on(place, 'input', () => { if (!motion) return; dragging = true; if (motion.playing) motion.pause(); motion.seek(Number(place.value) / 1000); redraw(); });
+  on(place, 'input', () => { if (!motion) return; dragging = true; if (motion.playing) motion.pause(); motion.seek(Number(place.value) / 1000); if (flow && flowBtn.hidden) sync(); redraw(); });
   on(place, 'change', () => { dragging = false; });
   on(flowBtn, 'click', () => { if (!flow) return; flow.on = !flow.on; flow.set(flow.on); sync(); });
 
@@ -79,7 +80,7 @@ export function createMotionBar(parent, { redraw, on }) {
       [key.hidden, strip.hidden] = was;
       return over ? first.top : null;
     },
-    // `f`: the organ's flow, if it has one: { word, key, kinds, note, on, set(on) }
+    // `f`: the organ's flow, if it has one: { word (or label, for the switch), key, kinds, note, on, set(on), waits() (or none) }
     show(m, f) {
       if (motion) motion.onchange = null;
       motion = m;

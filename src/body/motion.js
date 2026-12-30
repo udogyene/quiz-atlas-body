@@ -6,8 +6,9 @@
 //            moment of a cycle, how long a cycle lasts, and the speeds to choose from.
 //
 // `shapeMotion` turns the shapes into three.js morph targets, once a file; the graphics card then
-// moves the vertices, and a frame costs the page only a few numbers a part. `createMotion` is the
-// clock for one opened organ: play, pause, speed, a place in the cycle.
+// moves the vertices, and a frame costs the page only a few numbers a part. `createClock` keeps the time (play,
+// pause, speed, a place in the cycle), and `createMotion` moves one opened organ by it. (What moves in the lungs is
+// not the organ but the models close up: they take the clock and bring ways of their own, breathing.js.)
 import { BufferAttribute, BufferGeometry, Mesh } from 'three';
 import { unpackShifts } from './load.js';
 
@@ -128,25 +129,14 @@ async function shape(parts, M) {
 const PACES = [0, 1000 / 30, 1000 / 20, 1000 / 12];
 const SLOW = [45, 8]; // this many drawings in a row, each taking longer than this many ms: draw less often
 
-// `meshes`: the opened organ's, each with `userData.part`; `course`: the organ's (heartbeat.js).
-export function createMotion(meshes, course) {
+// The clock of what moves: play, pause, speed, a place in the cycle. `course` says how long a cycle lasts and where its
+// parts begin (heartbeat.js, breath.js); `put(clock)` is called whenever there is something new to show.
+export function createClock(course, put = () => {}) {
   const speeds = course.speeds;
   let speed = speeds.find((s) => s.id === course.first), phase = 0, playing = false;
   let amount = 0, toward = 0; // how much of the motion there is: it comes on and dies away, never jumps
   let pace = 0, slowRun = 0, last = 0, drawn = 0, owed = true, wasDrawn = false;
-  const own = meshes.map((m) => m.userData.part.by || '');
-  const sets = meshes.map(() => new Array(COUNT).fill(0));
-  meshes.forEach((m, i) => { m.morphTargetInfluences = sets[i]; });
-  let still = null, stamp = 0, stillAt = -1; // the meshes where they are now, for a ray
-  const weights = new Array(FIELDS.length).fill(0); // how much of each shape on the lattice there is now
-
-  function put() {
-    const s = course.shares(phase, speed.rate);
-    FIELDS.forEach((f, k) => { weights[k] = s[f] * amount; });
-    sets.forEach((w, i) => { FIELDS.forEach((f, k) => { w[k] = s[f] * amount; }); w[3] = own[i] ? s[own[i]] * amount : 0; });
-    stamp++;
-    owed = true;
-  }
+  const show = () => { put(api); owed = true; };
   // Where in the cycle the same moment is at another rate: as far through the same part of it.
   function translate(p, from, to) {
     if (from === to) return p;
@@ -162,7 +152,6 @@ export function createMotion(meshes, course) {
     get speed() { return speed; },
     get amount() { return amount; },
     get pace() { return pace; },
-    weights,
     onchange: null, // called when it starts, stops or changes speed
     play() { playing = true; toward = 1; slowRun = 0; if (api.onchange) api.onchange(); },
     pause() { playing = false; if (api.onchange) api.onchange(); },
@@ -171,13 +160,13 @@ export function createMotion(meshes, course) {
       if (!next) return;
       phase = translate(phase, speed.rate, next.rate);
       speed = next;
-      put();
+      show();
       if (api.onchange) api.onchange();
     },
     // Goes to a place in the cycle, by hand.
-    seek(p) { phase = Math.min(0.9999, Math.max(0, p)); toward = 1; amount = 1; put(); },
+    seek(p) { phase = Math.min(0.9999, Math.max(0, p)); toward = 1; amount = 1; show(); },
     // Back to the shape the data has, from wherever it is, before the organ closes.
-    still(ms) { playing = false; toward = 0; if (ms <= 0) { amount = 0; put(); } },
+    still(ms) { playing = false; toward = 0; if (ms <= 0) { amount = 0; show(); } },
     // Moves on to the time `now` (ms). True when there is something new to draw.
     step(now) {
       const dt = Math.min(250, Math.max(0, now - last));
@@ -185,14 +174,34 @@ export function createMotion(meshes, course) {
       // A drawing that takes long shows as a long wait for the next frame. Then fewer are drawn; the beat keeps its time.
       if (wasDrawn && playing) { if (dt > SLOW[0]) { if (++slowRun >= SLOW[1] && pace < PACES.length - 1) { pace++; slowRun = 0; } } else slowRun = 0; }
       wasDrawn = false;
-      if (amount !== toward) { amount = toward > amount ? Math.min(toward, amount + dt / 180) : Math.max(toward, amount - dt / 220); put(); }
-      if (playing) { phase = (phase + dt / (course.cycle(speed.rate) * speed.slow)) % 1; put(); }
+      if (amount !== toward) { amount = toward > amount ? Math.min(toward, amount + dt / 180) : Math.max(toward, amount - dt / 220); show(); }
+      if (playing) { phase = (phase + dt / (course.cycle(speed.rate) * speed.slow)) % 1; show(); }
       if (!owed || (playing && now - drawn < PACES[pace] - 4)) return false;
       owed = false;
       drawn = now;
       wasDrawn = true;
       return true;
     },
+  };
+  show();
+  return api;
+}
+
+// `meshes`: the opened organ's, each with `userData.part`; `course`: the organ's (heartbeat.js).
+export function createMotion(meshes, course) {
+  const own = meshes.map((m) => m.userData.part.by || '');
+  const sets = meshes.map(() => new Array(COUNT).fill(0));
+  meshes.forEach((m, i) => { m.morphTargetInfluences = sets[i]; });
+  let still = null, stamp = 0, stillAt = -1; // the meshes where they are now, for a ray
+  const weights = new Array(FIELDS.length).fill(0); // how much of each shape on the lattice there is now
+  const clock = createClock(course, ({ phase, speed, amount }) => {
+    const s = course.shares(phase, speed.rate);
+    FIELDS.forEach((f, k) => { weights[k] = s[f] * amount; });
+    sets.forEach((w, i) => { FIELDS.forEach((f, k) => { w[k] = s[f] * amount; }); w[3] = own[i] ? s[own[i]] * amount : 0; });
+    stamp++;
+  });
+  return Object.assign(clock, {
+    weights,
     // The meshes as they are at this moment, for a ray to meet (three.js can ask the moving ones, but
     // vertex by vertex for each ray): copies whose vertices are worked out when first asked for.
     now() {
@@ -220,7 +229,5 @@ export function createMotion(meshes, course) {
       return still;
     },
     setOf: (mesh) => sets[meshes.indexOf(mesh)],
-  };
-  put();
-  return api;
+  });
 }

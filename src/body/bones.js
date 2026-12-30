@@ -182,7 +182,7 @@ FINGERS.forEach((d, i) => {
 bone('hip bone', 'hip', 'Hip bone', ['pelvis', 'pelvic bone', 'coxal bone', 'os coxae', 'coxa', 'innominate bone'],
   'Half of the pelvis, fused from the ilium, ischium and pubis. It passes the weight of the trunk to the leg, and its deep socket holds the head of the femur. You sit on the ischium; the rim at your waist is the ilium.');
 bone('femur', 'femur', 'Femur', ['thigh bone', 'thighbone'],
-  'The thigh bone, the longest and strongest bone in the body. Its ball sits in the hip socket and its lower end forms the knee. A broken hip is usually a break of its upper end, just below the ball.');
+  'The thigh bone, the longest and strongest bone in the body. Its ball sits in the hip socket and its lower end forms the top of the knee. A broken hip is a break of its upper end, through the neck below the ball or a little lower down.');
 bone('patella', 'patella', 'Patella', ['kneecap', 'knee cap'],
   'The kneecap, the largest sesamoid bone in the body. It sits inside the tendon of the thigh muscles, shields the knee and gives those muscles better leverage. A baby’s kneecap is cartilage; it begins to turn to bone between the ages of three and six.');
 bone('tibia', 'tibia', 'Tibia', ['shin bone', 'shinbone', 'shin'],
@@ -278,7 +278,7 @@ const STATS = {
   metacarpals: [['Bones', '5']],
   'hand-phalanges': [['Bones', '14'], ['Each finger', '3'], ['Thumb', '2']],
   hip: [['Fused bones', '3']],
-  femur: [['Length', '40–50 cm']],
+  femur: [['Length', 'About 45 cm']], // on average 47 cm in men and 43 cm in women: Simon et al. 2023
   tarsals: [['Bones', '7']],
   metatarsals: [['Bones', '5']],
   'foot-phalanges': [['Bones', '14'], ['Other toes', '3'], ['Big toe', '2']],

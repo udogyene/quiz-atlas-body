@@ -32,7 +32,7 @@ export function lineThrough(W, step) {
 
 // An arrowhead along +y, one unit long: a cone with its back hollowed, so that it reads as a head
 // from the side and from behind.
-function headShape(wide = 0.36, notch = 0.26, n = 10) {
+export function headShape(wide = 0.36, notch = 0.26, n = 10) {
   const pos = [0, 0.5, 0, 0, -0.5 + notch, 0], idx = [];
   for (let k = 0; k < n; k++) { const a = (k / n) * 2 * Math.PI; pos.push(Math.cos(a) * wide, -0.5, Math.sin(a) * wide); }
   for (let k = 0; k < n; k++) { const a = 2 + k, b = 2 + ((k + 1) % n); idx.push(0, b, a, 1, a, b); }

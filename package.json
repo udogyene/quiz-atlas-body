@@ -21,6 +21,9 @@
     "heart-check": "node --no-deprecation build/heart-check.mjs",
     "closed-heart": "node --no-deprecation build/closed-heart.mjs",
     "lung-tubes": "node --no-deprecation build/lung-tubes.mjs",
+    "airways": "node --no-deprecation build/build-airways.mjs",
+    "bronchiole": "node --no-deprecation build/build-bronchiole.mjs",
+    "alveoli": "node --no-deprecation build/build-alveoli.mjs",
     "rig": "node build/build-rig.mjs && node build/build-strain.mjs"
   },
   "dependencies": {

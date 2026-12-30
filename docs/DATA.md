@@ -266,6 +266,91 @@ Where the models come from and how they are made. "The page" is Quiz Atlas (http
 - The lungs, liver and pancreas: Z-Anatomy's lobes, bronchi by segment and the first branches of the
   pulmonary vessels; the eight segments of the liver with the vessels and the duct at its gate
   (their branches inside it are not in the source); the pancreas with both ducts, and the duodenum.
+- The finer airways (`npm run airways`, `build/build-airways.mjs`, seven seconds; it reads `public/inside-lungs.json` and needs no source
+  files; after `npm run inside` and anything that moves the lungs). It writes `public/airways.json` (353 KB, 244 gzipped), which the page
+  fetches with the lungs' file when they are opened and the service worker keeps like the rest. **Generated, not scanned**; the page draws only its first forks, 1,830 branches of 1.3 mm and wider (`DRAWN` in `airways.js`), and tells what each feeds from the rest: the source stops
+  at 87 tubes of 2 to 3 mm, the branches of the segments. From the open end of each, and from 210 places along their sides (a bronchus is
+  drawn there as one long pipe, where a real one gives off a daughter every three widths or so), a tree is grown into the tube's own lobe
+  by the volume-filling rule of Tawhai, Pullan and Hunter (2000, Ann Biomed Eng 28:793): 29,958 points, one for each acinus, are spread
+  evenly through the lobes (4.4 mm apart, 1.5 mm under the pleura at least); each goes to the nearest start in its lobe; the points a
+  branch has to supply are parted by the plane through the branch and their middle, and a daughter runs 40% of the way to the middle of
+  each half, turning no more than 60 degrees, until one point is left, which gets a last branch of 1 to 2.2 mm. A branch that would leave
+  its lobe is shortened (511 were), so nothing crosses a fissure. Width by the acini a branch feeds, n: 0.5 mm x n^(1/x) (Murray's law
+  would be x = 3), with the x for each start (2.6 to 8) that brings its first branch to the girth of the tube it leaves: the source's tubes
+  are thinner than that law would have them. The lobes hold 3.06 L, so an acinus has 102 mm3 (187 +- 79 at full breath in
+  Haefeli-Bleuer and Weibel 1988: this body's lungs are smaller or less filled). **Against measurements** (read as search extracts and
+  abstracts, 2026-12-25, not whole papers): 59,533 branches and 29,958 terminal bronchioles (26,000 to 32,000 acini, Haefeli-Bleuer and
+  Weibel; Tawhai's tree 29,445; Kitaoka's 27,306); they are 8 to 22 forks from the windpipe, 14.6 on average (8 to 25 in Horsfield and
+  Cumming 1968; 16 in Weibel's even model and about 16 in Tawhai's); a daughter turns 40 degrees on average (37 in Horsfield and Cumming
+  1967, 43 +- 8 in the ICRP's figures); length is 3.2 times width (about 3; 3.04 +- 2.2 by CT in Tawhai 2004); terminal bronchioles 0.5 mm
+  (0.5 or less in Tortora's textbook, 0.6 in Weibel's table). **Off**: the widths between: 1.4 mm at generation 8, 0.9 at 10, 0.6 at 12,
+  where Weibel's table (as in Yeh, Phalen and Raabe 1976) has 1.86, 1.30 and 0.95, since they start from the source's thin tubes; and
+  every branch is straight. `SHOW=1` prints the tree by generation, `SVG=file.svg` draws it from the front. In the file: the branches in
+  the order a walk down the tree meets them, so that all a branch leads to follows it without a gap; each as the way from its start to
+  its end in steps of 0.02 mm, its width and its number of daughters (meshopt's vertex codec, in JSON like the meshes).
+- The bronchiole (`npm run bronchiole`, `build/build-bronchiole.mjs`, a quarter of a minute, no source files; it writes
+  `public/inside-bronchiole.json`, 870 KB, 560 gzipped, fetched with the lungs' file). **Modelled, not scanned**, after the textbooks'
+  diagrams (OpenStax College, "The Respiratory Zone", CC BY; Blausen 0620, CC BY 3.0; the NHLBI's airway in asthma, public domain: they
+  are followed for what is there and how it looks, nothing of them is in the file): 7.4 mm of a bronchiole 0.94 mm wide that forks into
+  daughters that narrow to 0.66 and 0.6 mm, the stem and one daughter one curve, the other leaving it smoothly; a wall 0.1 mm thick; ribbons of
+  smooth muscle winding both ways round it, two each way, standing 0.06 mm proud; inside, a lining in eight folds; cut across at its three
+  ends, so that wall and lining show. The dimensions are chosen to be a bronchiole's (under a millimetre, no cartilage: Tortora, as in
+  Wikipedia's Bronchiole), not measured on one; the number and pitch of the ribbons are the diagrams'. How it is made: the outside is
+  the set of points within a radius of the two middle lines, the two melting into each other over 0.16 mm at the fork, raised where
+  a ribbon winds and pleated finely along; its skin is found on a grid of 25 micrometres (surface nets), each corner then moved onto
+  the surface itself and given the surface's own normal there; the corners on the rims of the cuts are put on the cuts' planes and
+  joined to the lining's rims by the cut faces. The ribbons are each tube's own where that tube is the nearer and reach a little way
+  onto the other, so that both cross in the fork; the side daughter's start in step with the stem's. The first record also tells how
+  the ribbons wind at the stem's start (`ribbons`, `up`), for the page to carry the skin back along the branch (`stemAlong` in
+  `closeup.js`, which has the stem's pleats and ribbons a second time: change both together). Each corner also carries how far across a ribbon it is (the page draws muscle and
+  wall, and the muscle's fibres, by that, so that the line between them is smooth) and how shaded it lies: for every corner 40 looks
+  are sent out, and the share that meet the model within a third of a millimetre darkens it. In the file as the other insides'
+  meshes (16-bit positions in the model's own box and frame, in mm; normals of 11 bits an axis), with shade and ribbon in the fourth
+  number of each corner. 130,000 triangles. Its shape (the middle lines, the ribbons, the rule for its outside) is in
+  `build/bronchiole-shape.mjs`, and what makes a skin of such a rule (the grid, the corners' settling, the shade, the packing) in
+  `build/model-skin.mjs`: both are shared with the alveoli's build.
+- The alveoli (`npm run alveoli`, `build/build-alveoli.mjs`, three quarters of a minute, no source files; it writes
+  `public/inside-alveoli.json`, 830 KB, fetched with the lungs' file). **Modelled, not scanned**, after the textbooks' diagrams
+  (OpenStax College, "The Respiratory Zone", CC BY: the terminal bronchiole with its muscle, the respiratory bronchioles, the bunches,
+  the cut-open alveoli, the net with its blue and red vessels; P. J. Lynch's bronchial anatomy, CC BY 2.5: the sac cut across, with
+  the alveoli as cups round the space; followed for what is there and how it looks, nothing of them is in the file). In the
+  bronchiole's own frame: its terminal bronchiole is the bronchiole's daughter carried on (the same line, frame and count, so pleats
+  and ribbons run through; the check finds the two rims within 0.013 mm of each other). What is true to size: an alveolus 0.2 mm
+  across (Ochs and others, 2004: 480 million of 4.2 million cubic micrometres), the duct's space 0.4 mm, a bunch 0.75 mm wide, the
+  terminal bronchiole 0.5 mm, the respiratory ones 0.4. What is not: the walls (0.04 mm outside, 0.02 in the bunch that is cut
+  open and between its alveoli, where the lung's are under 0.01), the capillaries (0.019 mm wide for some 0.007, and an open net
+  where the lung's is almost a sheet), and the way itself, which in the lung forks about nine times between a terminal bronchiole
+  and the last sacs, to some 16,000 alveoli (Haefeli-Bleuer and Weibel, 1988); and only one bunch of three wears its vessels, as in
+  the books. The panel says all that. How it is made: the alveoli are balls set at random round each space and pushed apart until
+  they lie evenly (each as big as its neighbours leave it, a little out of round); the outside is the tubes with their ribbons run
+  together with the balls swollen by their walls; the open bunch is hollow (its air: the balls, the space, the tube that leads
+  there) and a plane takes away its near side, more of it the further from its tube. Two skins: the whole on a grid of 16
+  micrometres, the open bunch on one of 8, for its thin walls; they meet on a plane across the tube, on the same line. One mesh
+  for all of a skin, each corner knowing in four more bytes how much it is an alveolus', which alveolus, how far onto the cut's
+  face it is and what it belongs to: the page draws the cut's edge, the muscle and the alveoli by those, so that the lines between
+  them are clean, and lights up one alveolus by its number. The faces are then made fewer where the skin is smooth (meshoptimizer,
+  the skin staying within 3.5 micrometres and the corners' knowledge kept; 330,000 faces become 62,000). The net: knots strewn
+  evenly over the netted bunch's skin, joined where no third lies between two (a relative neighbourhood graph: many-sided meshes);
+  the arteriole's and the venule's trees are the shortest ways along the net from where each vessel reaches the bunch to places
+  spread over it, widening toward the stem by how many twigs they carry; each capillary bows a little; every place of the net
+  knows how far along the blood's way from the one tree to the other it is (blue to red, and for the animation to come). The
+  arteriole comes along the airways, the venule leaves on a way of its own, as the veins do. 108,000 triangles.
+- The breath (`src/body/breath.js` the time, `src/body/breathing.js` what moves; the ways and routes come from `npm run alveoli`, in the
+  first record of its file: 80 of its 914 KB). **How deep and how long**, an adult's usual numbers (West, Respiratory Physiology; from
+  memory of the book, not looked up anew): 12 breaths a minute of 0.5 L at rest, 20 of 1.2 in a brisk walk, 40 of 2.3 in a hard run,
+  on 2.4 L that stay in the lungs (2.1 in the run). The tissue widens evenly, so an alveolus gets wider by the cube root: 6.5%, 14.5%
+  and 28%. That is true to life and at rest it is little to see; it was not made more. A bunch widens from where it hangs on its tube, its
+  far end a twentieth of a breath late; a tube widens round its middle; the tubes do not get longer (in the lung they do: the view
+  would swim). Each corner of the models carries where it goes, worked out in the page once from where it lies (`go`), a little at a time;
+  the graphics card moves them, shadows and all, and a tap looks where they are now. **The air**: 35 lines, each into one alveolus, in the
+  cut bunch into those left to see; arrowheads as the heart's blood has, drawn, not measured: they drift 5 mm in the widest tube with a
+  breath at rest, less in the narrow ones, and turn round with the breath. **The blood**: the net as a net of pipes, a pressure at every
+  knot, so that everything runs downhill from the arteriole to the venule; 350 routes that between them take 1,076 of the 1,108
+  capillaries (the rest are dead ends), 0.54 mm of capillary in the middle one, gone through in 0.15 of a breath: 0.75 s at rest, as in life
+  (West). A cell takes up its oxygen in the first part of that way. It is drawn as wide as its capillary, which is itself drawn nearly
+  three times too wide. Everything is worked out from the place in the breath alone, so the strip can be drawn both ways and no breath
+  jumps into the next. What a frame costs: 1 ms of the page's own work on a desktop's processor; the shadows are worked out for every
+  other frame. (Tried and left: keeping the still lungs behind as a picture, which saved nothing and shifted its colours.)
 - The kidney: the Human Reference Atlas' left kidney (cortex, columns, nine pyramids with papillae,
   calyces, pelvis, vessels), laid on BodyParts3D's by the affine map that fits their surfaces best
   (3 mm off on average, scaled by 0.76 to 0.92), and cut along its length facing forward. In that atlas

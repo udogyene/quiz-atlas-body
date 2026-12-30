@@ -55,7 +55,7 @@ import {
 } from 'three';
 import { $, coarse, reducedMotion, clamp, place, hide, keyboardTop } from '../shared/util.js';
 import { createSpring } from '../shared/spring.js';
-import { loadInside, loadLayer, loadSkins, loadStrain, skinOf } from './load.js';
+import { loadAirways, loadInside, loadLayer, loadModel, loadSkins, loadStrain, skinOf } from './load.js';
 import { aimEyes, eyeMaterial } from './eyes.js';
 import { createInside, mendNormals, placeOf } from './inside.js';
 import { INSIDES } from './inside-parts.js';
@@ -495,7 +495,8 @@ export function createBody({ game: firstGame, stage, overlay }) {
     camera.position.set(view.tx + flat * Math.sin(view.yaw), view.ty + view.dist * Math.sin(p), view.tz + flat * Math.cos(view.yaw));
     camera.up.set(0, 1, 0);
     camera.lookAt(view.tx, view.ty, view.tz);
-    camera.near = within ? view.dist * 0.08 : Math.max(0.02, view.dist * 0.08);
+    // (Well inside the lungs, what lies between the eye and the place it looks at would hide it: the view begins most of the way there.)
+    camera.near = within ? view.dist * (within.airways && !leaving ? 0.08 + 0.5 * smooth((0.25 - view.dist) / 0.19) * (1 - within.near.shown) : 0.08) : Math.max(0.02, view.dist * 0.08);
     camera.far = view.dist + 4;
     if (Math.abs(view.shift) > 0.5) camera.setViewOffset(W, H, 0, view.shift, W, H);
     else camera.clearViewOffset();
@@ -505,9 +506,14 @@ export function createBody({ game: firstGame, stage, overlay }) {
   // How far the view may wander. On the whole body: nowhere when zoomed right out, anywhere on the
   // body up close. Locked on a part: near that part.
   const limited = (v) => (lock ? lockLimited(v) : bodyLimited(v));
-  const closest = () => (lock && lock.minDist) || MIN_DIST;
+  // (Inside an organ with finer parts, the lungs, by what is there at the point looked at: inside.js.)
+  const nearTo = new Vector3();
+  const closest = (v = view) => {
+    const fine = lock && lock.key === 'inside' && within ? within.closest(nearTo.set(v.tx, v.ty, v.tz)) : null;
+    return fine !== null ? fine : (lock && lock.minDist) || MIN_DIST;
+  };
   function lockLimited(v) {
-    v.dist = clamp(v.dist, closest(), lock.maxDist);
+    v.dist = clamp(v.dist, closest(v), lock.maxDist);
     if ('pitch' in v) v.pitch = clamp(v.pitch, -MAX_PITCH, MAX_PITCH);
     const dx = v.tx - lock.center.x, dy = v.ty - lock.center.y, dz = v.tz - lock.center.z;
     const off = Math.hypot(dx, dy, dz);
@@ -618,7 +624,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
   function flyTo(target, ms = 480) {
     const to = { ...target };
     if ('yaw' in to) to.yaw = view.yaw + turn(view.yaw, to.yaw);
-    if ('dist' in to) to.dist = clamp(to.dist, closest(), lock ? lock.maxDist : homeDist * 1.15);
+    if ('dist' in to) to.dist = clamp(to.dist, closest({ ...view, ...to }), lock ? lock.maxDist : homeDist * 1.15);
     inertia = null;
     if (reducedMotion || ms <= 0) spring.jump(to);
     else spring.to(to, ms);
@@ -628,6 +634,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
   function stopMotion() {
     spring.stop(MOVES);
     inertia = null;
+    if (descent) endDescent(false);
   }
 
   // ---------------------------------------------------------------- rays: zooming and picking
@@ -652,6 +659,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
   const after = new Vector3();
   function zoomAt(factor, clientX, clientY) {
     if (goOn(factor)) return;
+    if (factor < 1 && clientX !== undefined && within && !leaving && within.airways && homeIn(factor, clientX, clientY)) return;
     const held = clientX !== undefined && planePoint(clientX, clientY, before);
     view.dist = clamp(view.dist * factor, closest(), homeDist * 1.15);
     if (held) {
@@ -664,6 +672,43 @@ export function createBody({ game: firstGame, stage, overlay }) {
     }
     limit();
     requestRender();
+  }
+  // Coming closer inside the lungs: the view goes to what is under the fingers, a branch or the model close up, at
+  // whatever depth that lies, and keeps it under them. While the model stands, one pinch (or one run of the wheel)
+  // holds on to the piece of it that it began at (`grip`), so that no gap that comes under the fingers on the way lets
+  // the view through to something else; one that began beside the model draws the nearest piece under the fingers.
+  // Where the view can come no nearer because nothing fine is there, it is drawn to the end of the nearest drawn
+  // branch, where the model stands. False if there is nothing to go by.
+  let grip = null; // { at, x, y, t }
+  function homeIn(factor, clientX, clientY) {
+    aim(clientX, clientY);
+    const share = Math.min(1, (1 - factor) * 2.5), wanted = view.dist * factor, now = performance.now();
+    if (!within.stands()) grip = null;
+    else if (!grip || now - grip.t > 500) { const at = within.under(ray); grip = at && { at }; }
+    if (grip) Object.assign(grip, { x: clientX, y: clientY, t: now });
+    const at = grip ? grip.at : within.under(ray);
+    if (!at && wanted >= closest()) return false;
+    if (at) {
+      camera.getWorldDirection(forward);
+      // (how far beside it the fingers are: none, or less with each step)
+      plane.setFromNormalAndCoplanarPoint(forward, at);
+      const beside = ray.ray.intersectPlane(plane, before) ? before.sub(at).multiplyScalar(1 - share) : before.set(0, 0, 0);
+      const deeper = tmp.set(view.tx, view.ty, view.tz).sub(at).dot(forward) * -share; // (the point looked at goes to its depth)
+      view.tx += forward.x * deeper; view.ty += forward.y * deeper; view.tz += forward.z * deeper;
+      view.dist = clamp(wanted, closest(), homeDist * 1.15);
+      applyCamera();
+      aim(clientX, clientY);
+      if (ray.ray.intersectPlane(plane, after)) { view.tx += at.x + beside.x - after.x; view.ty += at.y + beside.y - after.y; view.tz += at.z + beside.z - after.z; }
+    }
+    if (wanted < closest()) {
+      const to = within.pull(tmp.set(view.tx, view.ty, view.tz));
+      if (!to && !at) return false;
+      if (to) { view.tx += (to.x - view.tx) * share; view.ty += (to.y - view.ty) * share; view.tz += (to.z - view.tz) * share; }
+    }
+    view.dist = clamp(wanted, closest(), homeDist * 1.15);
+    limit();
+    requestRender();
+    return true;
   }
 
   // What a ray through this point of the screen meets: `pick`, the bone the tap is about, and
@@ -835,20 +880,21 @@ export function createBody({ game: firstGame, stage, overlay }) {
   // buttons at the bottom and, on touch screens, the keyboard. `room` is how many times the
   // box's half-size the view shows around its centre.
   // `floor`: where on the screen something lies over the view from there down.
-  function fit(b, room, least = MIN_SIZE, floor = null) {
+  // `ceiling`: where a panel that is not there yet will reach down to.
+  function fit(b, room, least = MIN_SIZE, floor = null, ceiling = null) {
     b.getCenter(centre);
     // Half-sizes as the camera sees them: the wider of the two level directions, and the height
     // plus, where the camera looks down, the depth that then runs up the screen.
     const across = Math.max(b.max.x - b.min.x, b.max.z - b.min.z, least) / 2;
     const up = Math.max(b.max.y - b.min.y, least) / 2 + across * Math.sin(pitchAt(centre.y));
     const stageTop = stage.getBoundingClientRect().top;
-    const yTop = clamp($('top').getBoundingClientRect().bottom - stageTop, 0, H * 0.6) + 12;
+    const yTop = clamp(ceiling === null ? $('top').getBoundingClientRect().bottom - stageTop : ceiling, 0, H * 0.6) + 12;
     const below = Math.min(floor === null ? H : floor - stageTop, jumpRow.hidden ? H : jumpRow.getBoundingClientRect().top - stageTop - 4);
     const yBot = Math.max(Math.min(keyboardTop({ stage, input, W, H, fullH }), below) - 8, Math.min(H, yTop + 110));
     const half = Math.max(50, (yBot - yTop) / 2 - 14);
     const tx = (Math.max(50, W / 2 - (coarse ? 14 : 70)) / (H / 2)) * TAN_HALF_FOV;
     const ty = (half / (H / 2)) * TAN_HALF_FOV;
-    const dist = clamp(Math.max(across / tx, up / ty) * room, closest(), homeDist);
+    const dist = clamp(Math.max(across / tx, up / ty) * room, closest({ tx: centre.x, ty: centre.y, tz: centre.z }), homeDist);
     return limited({ tx: centre.x, ty: centre.y, tz: centre.z, dist, shift: Math.round(H / 2 - (yTop + yBot) / 2) });
   }
   // A single bone is framed by itself. For a group, such as the ribs, the whole group on the
@@ -1126,6 +1172,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
       framed = null;
       inertia = null;
       pinch = pinchState();
+      grip = null;
     }
   });
   on(canvas, 'pointermove', (e) => {
@@ -1215,6 +1262,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
     stopMotion();
     framed = null;
     const k = e.ctrlKey ? 0.012 : e.deltaMode === 1 ? 0.05 : 0.0016;
+    if (grip && Math.hypot(e.clientX - grip.x, e.clientY - grip.y) > 12) grip = null; // (the pointer has gone to something else)
     zoomAt(Math.exp(clamp(e.deltaY, -300, 300) * k), e.clientX, e.clientY);
   }, { passive: false });
 
@@ -1266,8 +1314,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
       }
       layoutOverlay();
       syncXrayButton();
-      if (within) within.draw(scene);
-      else renderer.render(scene, camera);
+      if (within) { if (within.draw(scene, leaving ? null : view)) dirty = true; syncScale(); } else renderer.render(scene, camera);
     }
     requestAnimationFrame(tick);
   }
@@ -1710,7 +1757,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
 
   // ---------------------------------------------------------------- start and end
   // (A canvas given a new size is blank until drawn: drawn at once, so no blank frame shows.)
-  const resizer = new ResizeObserver(() => { resize(); if (disposed) return; applyCamera(); layoutOverlay(); if (within) within.draw(scene); else renderer.render(scene, camera); });
+  const resizer = new ResizeObserver(() => { resize(); if (disposed) return; applyCamera(); layoutOverlay(); if (within) within.draw(scene, leaving ? null : view); else renderer.render(scene, camera); });
   resizer.observe(stage);
   resize();
   Object.assign(view, homeView());
@@ -1868,7 +1915,9 @@ export function createBody({ game: firstGame, stage, overlay }) {
     return hits;
   }
   // (`inside`: it can be opened; what the button for it says.)
-  const about = (h) => ({ name: h.item.name, blurb: h.item.blurb, stats: strainStats(h) ? [...(h.item.stats || []), ...strainStats(h)] : h.item.stats, inside: insideOf(h.item) ? `Look inside ${insideOf(h.item).the}` : null });
+  // (`deeper`: inside the organ, the button leads on down from this part: what it says.)
+  const about = (h) => ({ name: h.item.name, blurb: h.item.blurb, stats: strainStats(h) ? [...(h.item.stats || []), ...strainStats(h)] : h.item.stats, inside: insideOf(h.item) ? `Look inside ${insideOf(h.item).the}` : null,
+    deeper: within && !leaving && within.organ.deeper && h.item.fine !== undefined ? within.organ.deeper : (within && !leaving && h.item.leads) || null });
   function select(h) {
     const before = quiz.selected;
     const it = h ? h.item : null;
@@ -1882,13 +1931,13 @@ export function createBody({ game: firstGame, stage, overlay }) {
   const alive = (h) => layersOn.has(h.layer);
   // Search (src/search.js): a thing it found, as a tap on it gives it; a promise (null: not here).
   // A part of the Every sets (`bases`) is told as the item it is in, framed on that part; inside an
-  // opened organ, its parts. `turnTo` frames it, and first lays it bare: the muscles over it
+  // opened organ, its parts, and those of what is close up in it (`far`: `reach` leads there). `turnTo` frames it, and first lays it bare: the muscles over it
   // peeled away, the skull see-through for a bone inside it. `layersFor`: its layer, and of those
   // on none further in, which would turn it to glass.
   function find(t) {
     if (within && !leaving) {
-      const it = within.items.find((x) => x.id === t.id);
-      return Promise.resolve(it ? { layer: t.layer, item: it, part: 0 } : null);
+      const it = within.items.find((x) => x.id === t.id), far = it ? null : within.deep.find((x) => x.id === t.id);
+      return Promise.resolve(it || far ? { layer: t.layer, item: it || far, part: 0, far: !!far } : null);
     }
     const it = (explore[t.layer] || []).find((x) => x.id === t.id);
     if (!it) return Promise.resolve(null);
@@ -1896,12 +1945,24 @@ export function createBody({ game: firstGame, stage, overlay }) {
     return Promise.resolve({ layer: t.layer, item: it, part: Math.max(0, it.meshes.indexOf(own[0])), own });
   }
   function turnTo(h) {
+    if (within && !leaving && deep && !h.far) { rise(); return; } // (a part of the whole organ, asked for from close up)
     if (within || !h.item.meshes) return;
     const own = h.own || h.item.meshes;
     const top = Math.min(...own.map((m) => m.userData.part.layer || 99));
     if (top < 99 && peel < top - 1 && peelable.includes(h.layer)) setPeel(top - 1);
     if (h.layer === 'skeleton' && !xray && skullSolid() && own.every((m) => m.userData.part.group === 'skull' && !inShell(m))) setXray(true);
     frame(h.item, h.part, 1100); // (a gentler move than a quiz's, from wherever the view was)
+  }
+  // A part of the models close up (`far`): the way down to them first, once the organ stands open, or on from the one to
+  // the other. A promise: true when the view is there.
+  async function reach(h) {
+    const made = within, there = () => within === made && !leaving;
+    while (there() && (flying || within.moving)) await new Promise((ok) => { requestAnimationFrame(ok); });
+    if (!there()) return false;
+    const stage = h.item.last ? 2 : 1;
+    if (!(await goDeeper(within.stands() ? { close: true, leads: stage === 2 } : { fine: -1, stage }))) return false;
+    while (there() && !within.stands()) { requestRender(); await new Promise((ok) => { requestAnimationFrame(ok); }); } // (it grows in as the view gets there)
+    return there();
   }
   const layersFor = (key, on) => [...on.filter((k) => DEPTH[k] < DEPTH[key]), key];
 
@@ -1938,7 +1999,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
     requestRender();
   });
   // An organ that moves in life moves here once it is open (motion.js), with its controls.
-  const motionBar = createMotionBar($('play'), { on, redraw: () => requestRender() });
+  const motionBar = createMotionBar($('play'), { on, redraw: () => requestRender(), begun: () => { if (within && within.breath) makeRoom(); } });
   // What flows through it (flow.js) has a switch there, and the choice is kept from one visit to the next.
   const FLOW_KEY = 'body-flow-v1';
   let flowOn = false;
@@ -1961,6 +2022,42 @@ export function createBody({ game: firstGame, stage, overlay }) {
       requestRender();
     },
   };
+  // The lungs do not move as a whole, but the models close up do, as they breathe (breathing.js): the controls come
+  // with the models and go with them. The air and the blood have the same switch; they are part of what there is to
+  // see there, so they are on until switched off.
+  const AIR_KEY = 'body-air-v1';
+  let airOn = true, breathUp = false;
+  try { airOn = localStorage.getItem(AIR_KEY) !== '0'; } catch (err) { /* storage is off */ }
+  const airSwitch = () => ({
+    ...within.organ.runs,
+    on: airOn,
+    waits: () => !within || (!within.breath.playing && within.breath.amount <= 0),
+    set(to) {
+      airOn = to;
+      try { localStorage.setItem(AIR_KEY, to ? '1' : '0'); } catch (err) { /* storage is off */ }
+      if (within && !leaving) within.go('flow', to ? 1 : 0, reducedMotion ? 0 : 350);
+      requestRender();
+    },
+  });
+  function syncBreath() {
+    const up = !leaving && within.stands() && (breathUp || !descent);
+    if (up === breathUp) return;
+    breathUp = up;
+    motionBar.show(up ? within.breath : null, up ? airSwitch() : null);
+    if (up) within.go('flow', airOn ? 1 : 0, 0);
+    else within.breath.still(reducedMotion ? 0 : 300);
+  }
+  // Play is pressed: the words told on arriving make way, and what they left no room for is shown larger, clear of the
+  // controls. Not if the view has been moved by hand since, nor while a part is being read about.
+  let arrival = null; // { stage, view }: where the last flight went
+  function makeRoom() {
+    if (!arrival || !game.moves || !game.moves()) return;
+    const v = arrival.view;
+    if (!['tx', 'ty', 'tz'].every((k) => Math.abs(view[k] - v[k]) < 1e-5) || Math.abs(view.dist / v.dist - 1) > 0.01) return;
+    const to = frameOf(within.facing(null, arrival.stage), arrival.stage, view.yaw, view.pitch, motionBar.top());
+    arrival.view = to;
+    flyTo(to, 700);
+  }
   // The view an organ is opened with, and the one while its flow is on: higher, since the controls would lie over the
   // lower end of what it runs through, and as large as there is room for.
   const views = { open: null, flow: null };
@@ -1976,11 +2073,13 @@ export function createBody({ game: firstGame, stage, overlay }) {
   let wanted = 0;
   let nearer = false; // a pinch is what opens it (goOn)
   // The organ picked may be opened next: its file is fetched and read while the panel is read.
-  const insideFor = (it, parts, organ = insideOf(it)) => createInside({ parts, organ, place: placeOf(it.meshes.filter((m) => !organ.side || !m.userData.part.side || m.userData.part.side === organ.side)), renderer, camera, pick: COLORS.selected, whole: it.meshes[0] });
+  const insideFor = (it, parts, organ = insideOf(it)) => createInside({ parts, organ, fine: parts.fine, place: placeOf(it.meshes.filter((m) => !organ.side || !m.userData.part.side || m.userData.part.side === organ.side)), renderer, camera, pick: COLORS.selected, whole: it.meshes[0] });
+  // The organ's file, and with it what else it draws (the lungs' finer airways: without them it still opens).
+  const loadWith = (id, organ) => Promise.all([loadInside(id), organ.fine ? loadAirways().catch(() => null) : null, organ.closeup ? loadModel(organ.closeup).catch(() => null) : null, organ.further ? loadModel(organ.further).catch(() => null) : null]).then(([parts, fine, close, further]) => { parts.fine = fine; parts.close = close; parts.further = close && further; return parts; });
   function readyInside(it) {
     const organ = insideOf(it);
     if (!organ || within) return;
-    loadInside(it.id).then(async (parts) => {
+    loadWith(it.id, organ).then(async (parts) => {
       mendNormals(parts, organ.crease);
       await shapeMotion(parts);
       // Where the browser builds the graphics card's programs beside its own work, those too.
@@ -1996,7 +2095,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
     const pinched = nearer;
     nearer = false;
     const off = () => disposed || mine !== wanted || within || !EXPLORE || !layersOn.has('organs');
-    return loadInside(it.id).then(async (parts) => {
+    return loadWith(it.id, organ).then(async (parts) => {
       mendNormals(parts, organ.crease);
       await shapeMotion(parts);
       if (off()) return false;
@@ -2045,17 +2144,113 @@ export function createBody({ game: firstGame, stage, overlay }) {
     });
   }
   const tmpBox = new Box3();
+  // ---- deeper: the lungs' finer airways and what they lead to, close up (airways.js, closeup.js)
+  // The way down from a branch to the model is one flight: the point looked at goes there while the view is
+  // still wide, and the eye then comes on at an even pace, each second some three times nearer, turning a
+  // little so that the depth shows. A finger or a wheel stops it where it is.
+  let descent = null; // { t, ms, from, to, done }
+  let deep = false; // the view is well inside: the way back leads to the whole organ first
+  function endDescent(arrived) {
+    const d = descent;
+    descent = null;
+    if (!arrived && within) within.free();
+    if (d && d.done) d.done(arrived);
+  }
+  function flight(to, ms, lead = 0.45) {
+    if (descent) endDescent(false);
+    spring.stop(MOVES);
+    inertia = null;
+    framed = null;
+    forgetTouches();
+    return new Promise((done) => {
+      if (reducedMotion || ms <= 0) { Object.assign(view, to); requestRender(); done(true); return; }
+      descent = { t: 0, ms, lead, from: { ...view }, to: { ...to, yaw: view.yaw + turn(view.yaw, to.yaw) }, done };
+      requestRender();
+    });
+  }
+  function stepDescent(dt) {
+    const d = descent;
+    d.t = Math.min(1, d.t + dt / d.ms);
+    const e = (x) => x * x * (3 - 2 * x), go = e(d.t), place = d.lead > 0 ? e(Math.min(1, d.t / d.lead)) : e(Math.max(0, (d.t - 1) / -d.lead + 1));
+    for (const k of ['tx', 'ty', 'tz']) view[k] = d.from[k] + (d.to[k] - d.from[k]) * place;
+    for (const k of ['yaw', 'pitch', 'shift']) view[k] = d.from[k] + (d.to[k] - d.from[k]) * go;
+    view.dist = Math.exp(Math.log(d.from.dist) + (Math.log(d.to.dist) - Math.log(d.from.dist)) * go);
+    dirty = true;
+    if (d.t >= 1) endDescent(true);
+  }
+  // The view that shows what `f` (`facing` in inside.js) says is to be shown, corners of a box and balls, from the side
+  // that `yaw` and `pitch` say, between a panel that comes down to `ceiling` (or none) and what lies over the view
+  // from `floor` down.
+  function frameOf(f, stage, yaw, pitch, floor = null, ceiling = null) {
+    const eye = new Vector3(Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw)), right = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), up = new Vector3().crossVectors(eye, right);
+    const span = [[1e9, -1e9], [1e9, -1e9]]; // (how far it reaches to the sides and up and down, as seen from there)
+    for (const [p, r] of [...f.corners.map((c) => [c, 0]), ...f.balls.map((o) => [o.at, o.reach])]) [right, up].forEach((axis, k) => { const x = p.dot(axis); span[k][0] = Math.min(span[k][0], x - r); span[k][1] = Math.max(span[k][1], x + r); });
+    const wide = (span[0][1] - span[0][0]) / 2, high = (span[1][1] - span[1][0]) / 2, mid = f.at.clone();
+    mid.addScaledVector(right, (span[0][0] + span[0][1]) / 2 - mid.dot(right)).addScaledVector(up, (span[1][0] + span[1][1]) / 2 - mid.dot(up));
+    return fit(new Box3().setFromCenterAndSize(mid, tmp.set(wide * 2, high * 2, wide * 2)), stage === 2 ? 1.06 : 1.04, 0, floor, ceiling);
+  }
+  // A promise of what is there to tell about (false if there is no way down from this item, or the flight was stopped).
+  function goDeeper(it) {
+    if (!within || leaving) return Promise.resolve(false);
+    const d = within.descend(it);
+    if (!d) return Promise.resolve(false);
+    // It is looked at from the side, so that its whole length shows: of the two sides, the one a short turn on from here.
+    let yaw = view.yaw;
+    const pitch = clamp(view.pitch, -0.35, 0.5), level = Math.hypot(d.way.x, d.way.z);
+    if (d.fresh && level > 0.25) {
+      const round = Math.atan2(d.way.x, d.way.z), off = Math.acos(clamp(-Math.tan(pitch) * d.way.y / level, -1, 1));
+      const one = turn(view.yaw, round + off), two = turn(view.yaw, round - off);
+      yaw += Math.abs(one - 0.3) < Math.abs(two - 0.3) ? one : two;
+    }
+    const f = within.facing(d.fresh ? new Vector3(Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw)) : null, d.stage);
+    // (the panel that tells about it comes down to about there; lower where it has the button that leads on)
+    const to = { ...frameOf(f, d.stage, yaw, pitch, frontBtn.getBoundingClientRect().top - 4, f.onward ? Math.min(H * 0.42, 276) : Math.min(H * 0.4, 250)), yaw, pitch };
+    const far = Math.abs(Math.log(view.dist / to.dist)), ms = clamp(far * 950, 900, 6500);
+    arrival = null;
+    return flight(to, ms).then((ok) => { if (!ok || !within || leaving) return false; arrival = { stage: d.stage, view: { ...to } }; return within.told(d.stage); });
+  }
+  // Back out to the whole organ, as it was opened.
+  function rise() {
+    if (!within || leaving || !views.open) return;
+    within.free();
+    const far = Math.log(views.open.dist / view.dist);
+    flight({ ...views.open, yaw: view.yaw, pitch: view.pitch }, clamp(far * 600, 500, 3200), -0.5);
+  }
+  // The measure at the top of the view: how long a round length is on the screen, where the eye is looking.
+  const scaleBar = document.createElement('div');
+  scaleBar.id = 'scale';
+  scaleBar.hidden = true;
+  scaleBar.innerHTML = '<i></i><b></b>';
+  $('play').appendChild(scaleBar);
+  let scaleText = '';
+  function syncScale() {
+    const on = !!(within && !leaving && within.airways && within.state.shown >= 1);
+    if (scaleBar.hidden === on) scaleBar.hidden = !on;
+    if (!on) return;
+    const perPx = worldPerPx(), want = perPx * 84; // metres
+    const mag = 10 ** Math.floor(Math.log10(want)), step = [1, 2, 5, 10].find((x) => x * mag >= want * 0.75) * mag;
+    const mm = step * 1000, text = mm >= 10 ? `${+(mm / 10).toPrecision(2)} cm` : `${+mm.toPrecision(2)} mm`;
+    scaleBar.firstChild.style.width = `${(step / perPx).toFixed(1)}px`;
+    if (text !== scaleText) { scaleText = text; scaleBar.lastChild.textContent = text; }
+    const is = !!views.open && view.dist < views.open.dist * 0.45;
+    if (is !== deep) { deep = is; if (game.deep) game.deep(deep, within.organ); }
+  }
   // Back to the body: the organ closes, the body comes back round it and the view returns.
   function comeOut(ms = 700) {
     wanted++;
     if (!within) return;
     if (reducedMotion) ms = 0;
+    if (descent) endDescent(false);
+    if (deep) { deep = false; if (game.deep) game.deep(false, within.organ); }
+    scaleBar.hidden = true;
     if (!leaving) {
       select(null);
       leaving = true;
       frontBtn.hidden = true;
       motionBar.show(null);
       if (within.motion) within.motion.still(ms);
+      if (within.breath) { breathUp = false; within.breath.still(ms); }
+      arrival = null;
       within.go('flow', 0, ms * 0.3);
       lock = from.lock;
       forgetTouches();
@@ -2069,9 +2264,12 @@ export function createBody({ game: firstGame, stage, overlay }) {
   }
   function stepInside(dt, now = performance.now()) {
     flying = Math.max(0, flying - dt);
+    if (descent) stepDescent(dt);
     if (within.step(dt)) dirty = true;
     // (It waits for the way in to end, so that opening has the whole of the device to itself.)
-    if (within.motion && (leaving || !(flying || within.moving)) && within.motion.step(now)) { dirty = true; motionBar.follow(); }
+    if (within.breath) syncBreath();
+    const clock = within.motion || (within.breath && (breathUp || within.breath.amount > 0) ? within.breath : null);
+    if (clock && (leaving || !(flying || within.moving)) && clock.step(now)) { dirty = true; motionBar.follow(); }
     if (!leaving || within.moving) return;
     within.dispose();
     within = null;
@@ -2148,6 +2346,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
     if (within) within.dispose();
     motionBar.remove();
     frontBtn.remove();
+    scaleBar.remove();
     spot.clear();
     // (The geometries are kept for the next visit: they go back to the way the body stands.)
     move = null;
@@ -2183,8 +2382,8 @@ export function createBody({ game: firstGame, stage, overlay }) {
   window.__quiz = {
     view, meshes, project, flyTo, requestRender, hitItem, setXray, look, hitsAt,
     lock: () => lock && lock.key,
-    goInside, comeOut, get flying() { return flying; }, pickInside: (id) => { const it = within && within.items.find((x) => x.id === id); within.select(it || null); requestRender(); },
-    get inside() { return within && { organ: within.organ, items: within.items, meshes: within.meshes, state: within.state, motion: within.motion, flow: within.flow, moving: within.moving, leaving, hits: (x, y) => { aim(x, y); return within.hits(ray); }, near: (x, y) => { aim(x, y); const h = ray.intersectObjects(within.motion ? within.motion.now() : within.meshes, false)[0]; return h && h.point; } }; },
+    goInside, comeOut, goDeeper, rise, get descending() { return !!descent; }, get flying() { return flying; }, pickInside: (id) => { const it = within && within.items.find((x) => x.id === id); within.select(it || null); requestRender(); },
+    get inside() { return within && { organ: within.organ, items: within.items, meshes: within.meshes, state: within.state, motion: within.motion, flow: within.flow, breath: within.breath, airways: within.airways, close: within.close, tiny: within.near, moving: within.moving, leaving, hits: (x, y) => { aim(x, y); return within.hits(ray); }, near: (x, y) => { aim(x, y); const h = ray.intersectObjects(within.motion ? within.motion.now() : within.meshes, false)[0]; return h && h.point; } }; },
     tapAt: (x, y) => { const m = castNear(x, y, coarse ? 14 : 5, null); return m && m.userData.part.base; }, // for checks
     items: () => focus(),
     get quiz() { return quiz; },
@@ -2239,7 +2438,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
       }
     },
     explore: {
-      setLayers, hitsAt, about, select, alive, find, turnTo, layersFor, get moving() { return spring.active; },
+      setLayers, hitsAt, about, select, alive, find, turnTo, reach, layersFor, get moving() { return spring.active || !!descent; },
       // The poses there are, moving into one ('' for the way the body stands), and the one it is in.
       poses: POSES.map((p) => ({ id: p.id, name: p.name, sanskrit: p.sanskrit })),
       setPose,
@@ -2247,7 +2446,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
       setStrain, get strainOn() { return strainOn; },
       readyPoses, // (the Poses menu asks for the joints when it opens, so a choice need not wait)
       get pose() { return posture ? posture.id : ''; },
-      goInside, readyInside, comeOut, get within() { return within && !leaving ? within.organ : null; },
+      goInside, readyInside, comeOut, goDeeper, rise, get deep() { return deep; }, get within() { return within && !leaving ? within.organ : null; },
     },
     enter,
     leave,

@@ -41,7 +41,7 @@ o('eyes', 'Eyes', ['eyeball'], ['eye', 'eyeball', 'eyeballs', 'globe of the eye'
 o('pituitary', 'Pituitary gland', ['pituitary gland'], ['hypophysis', 'master gland'], 0xd9a37f,
   'A pea-sized gland hanging under the brain in a hollow of the sphenoid bone. Its hormones control growth, the thyroid and adrenal glands, and reproduction. In turn it is run by the hypothalamus just above it.');
 o('tongue', 'Tongue', ['tongue'], ['lingua'], 0xc98078,
-  'A mass of muscle covered with taste buds. It moves food around the mouth and back to be swallowed, tastes it, and shapes the sounds of speech. Every part with taste buds senses all the basic tastes: the old map of taste zones is wrong.');
+  'A mass of muscle that carries most of the taste buds. It moves food around the mouth and back to be swallowed, tastes it, and shapes the sounds of speech. Every part with taste buds senses all the basic tastes: the old map of taste zones is wrong.');
 o('parotid', 'Parotid gland', ['parotid gland'], ['parotid', 'parotid salivary gland'], 0xd9b38a,
   'The largest salivary gland, in front of and below each ear. Its duct crosses the cheek and opens opposite the upper back teeth. Mumps makes it swell. The facial nerve runs through it, splitting into the branches that move the face.');
 o('submandibular', 'Submandibular gland', ['submandibular gland'], ['submandibular', 'submaxillary gland', 'submandibular salivary gland'], 0xd2a67c,
@@ -67,7 +67,7 @@ o('parathyroids', 'Parathyroid glands', ['parathyroid glands'], ['parathyroid', 
 o('trachea', 'Trachea', ['trachea'], ['windpipe', 'wind pipe'], 0xd8d0c2,
   'The windpipe: a tube from the larynx down into the chest, held open by C-shaped rings of cartilage. It carries air to and from the lungs. The rings are open at the back, against the esophagus, which can bulge into the gap as food goes down.');
 o('bronchi', 'Bronchi', ['bronchi'], ['bronchus', 'bronchial tree', 'main bronchi', 'bronchial tubes'], 0xcfc6b6,
-  'The branches of the windpipe. It divides into a right and a left main bronchus, one to each lung, and these divide again and again into ever finer tubes inside the lungs. The right one is wider and more upright, so inhaled objects lodge there more often.', many);
+  'The branches of the windpipe. It divides into a right and a left main bronchus, one to each lung, and these divide again and again into ever finer tubes inside the lungs. The right one is wider and shorter, and often more upright, so in adults inhaled objects lodge there more often.', many);
 o('upper-lobe', 'Upper lobes of the lungs', ['upper lobe of lung'], ['upper lobe', 'superior lobe', 'upper lobe of the lung', 'superior lobe of the lung', 'upper lobes'], 0xdcaaa5,
   'The top lobe of each lung, reaching up above the collarbone. The left one has a tongue-shaped part, the lingula, lying over the heart.', many);
 o('middle-lobe', 'Middle lobe of the right lung', ['middle lobe of lung'], ['middle lobe', 'middle lobe of the lung', 'right middle lobe'], 0xd29a96,
@@ -99,17 +99,17 @@ o('pulmonary-arteries', 'Pulmonary arteries', ['pulmonary arteries'], ['pulmonar
 o('pulmonary-veins', 'Pulmonary veins', ['pulmonary veins'], ['pulmonary vein'], 0xbf7f78,
   'The veins, two from each lung, that bring blood fresh with oxygen to the left atrium. They are the only veins that carry blood rich in oxygen.', many);
 o('thymus', 'Thymus', ['thymus'], ['thymus gland'], 0xe2c1a0,
-  'A two-lobed organ behind the breastbone, in front of the heart. T cells, white blood cells of the immune system, mature here. It is largest in childhood and shrinks to fat in adults. The T in T cell stands for thymus.');
+  'A two-lobed organ behind the breastbone, in front of the heart. T cells, white blood cells of the immune system, mature here. It is largest in childhood; with age its working tissue slowly gives way to fat. The T in T cell stands for thymus.');
 o('esophagus', 'Esophagus', ['esophagus'], ['oesophagus', 'gullet', 'food pipe', 'foodpipe'], 0xcf9b8a,
-  'The gullet: a muscular tube from the pharynx down behind the windpipe and the heart, through the diaphragm to the stomach. Waves of its muscle push food down. Heartburn is stomach acid rising back into it past the ring of muscle at its lower end.');
+  'The gullet: a muscular tube from the pharynx down behind the windpipe and the heart, through the diaphragm to the stomach. Waves of its muscle push food down. Stomach acid rising back into it past the ring of muscle at its lower end can be felt as heartburn.');
 
 // ---------------------------------------------------------------- abdomen
 o('stomach', 'Stomach', ['stomach'], ['gaster'], 0xdba58f,
-  'A J-shaped bag under the left ribs. It stores a meal, churns it with acid and enzymes that begin to break down protein, and lets it out a little at a time into the duodenum. A layer of mucus keeps the acid from digesting its own wall.');
+  'A J-shaped bag under the left ribs. It stores a meal, churns it with acid and enzymes that begin to break down protein, and lets it out a little at a time into the duodenum. A layer of mucus, with bicarbonate from the lining beneath it, shields its wall from the acid and enzymes.');
 o('liver', 'Liver', ['liver'], ['hepar'], 0x9c5d45,
-  'The largest organ inside the body, under the right ribs. It processes what the gut absorbs, stores sugar, makes bile and blood proteins, and clears toxins and drugs from the blood. If part of it is removed, it grows back to its former size.');
+  'The largest organ inside the body, under the right ribs. It processes what the gut absorbs, stores sugar, makes bile and blood proteins, and clears toxins and drugs from the blood. If part of it is removed, the rest grows until the liver is back to about its former size.');
 o('gallbladder', 'Gallbladder', ['gallbladder'], ['gall bladder', 'cholecyst'], 0x8fa36a,
-  'A small pear-shaped bag under the liver. It stores and thickens bile and squeezes it into the duodenum after a fatty meal. Gallstones form here. If it is taken out, bile flows straight from the liver to the gut.');
+  'A small pear-shaped bag under the liver. It stores and thickens bile and squeezes it into the duodenum after a meal, especially a fatty one. Gallstones form here. If it is taken out, bile flows straight from the liver to the gut.');
 o('bile-duct', 'Bile duct', ['bile duct'], ['common bile duct', 'biliary duct', 'bile ducts'], 0x9aa878,
   'The tube that carries bile from the liver and the gallbladder down behind the duodenum, where it opens together with the duct of the pancreas. A gallstone stuck in it can block the bile and cause jaundice, yellowing the skin and eyes.');
 o('pancreas', 'Pancreas', ['pancreas'], [], 0xd9bd94,
@@ -119,7 +119,7 @@ o('spleen', 'Spleen', ['spleen'], ['lien'], 0x8a5560,
 o('duodenum', 'Duodenum', ['duodenum'], [], 0xd8a58c,
   'The first part of the small intestine, a C-shaped curve around the head of the pancreas. Bile and pancreatic juice enter here and neutralise the stomach’s acid. Its name, from Latin for twelve, recalls its length of twelve finger-widths.');
 o('jejunum-ileum', 'Jejunum and ileum', ['jejunum and ileum'], ['jejunum', 'ileum', 'small bowel'], 0xe0b0a0,
-  'The long coiled part of the small intestine: the jejunum first, then the ileum. Nearly all of the food and most of the water are absorbed here. Jejunum is Latin for empty: it was usually found empty after death.');
+  'The long coiled part of the small intestine: the jejunum first, then the ileum. Most of the food’s nutrients and most of the water are absorbed here. Jejunum is Latin for empty: it was usually found empty after death.');
 o('ascending-colon', 'Ascending colon', ['ascending colon'], ['cecum', 'caecum'], 0xc99484,
   'The first stretch of the large intestine, up the right side of the abdomen from the cecum, the pouch where the small intestine opens into it.');
 o('transverse-colon', 'Transverse colon', ['transverse colon'], [], 0xc38c7c,
@@ -135,13 +135,13 @@ o('kidneys', 'Kidneys', ['kidney'], ['kidney', 'ren', 'renes'], 0x94544a,
 o('adrenals', 'Adrenal glands', ['adrenal gland'], ['adrenal', 'adrenals', 'suprarenal gland', 'suprarenal glands', 'suprarenal'], 0xcfae7c,
   'A small gland on top of each kidney. The outer part makes cortisol and other steroid hormones; the core makes adrenaline for fight or flight. Their name comes from Latin for near the kidney; adrenaline is named after them.', many);
 o('ureters', 'Ureters', ['ureter'], ['ureter'], 0xd8c7a6,
-  'Two narrow tubes. Waves of their muscle carry urine from the kidneys down to the bladder. A kidney stone stuck in one causes the severe pain of renal colic.', many);
+  'Two narrow tubes. Waves of their muscle carry urine from the kidneys down to the bladder. A kidney stone stuck in one can cause the severe pain of renal colic.', many); // renal colic: Hedlund et al. 2024
 
 // ---------------------------------------------------------------- pelvis
 o('rectum', 'Rectum', ['rectum'], ['back passage'], 0xb5766a,
   'The last stretch of the large intestine, in front of the sacrum. It stores stool until it is passed through the anus. Its name is Latin for straight, though in people it curves.');
 o('bladder', 'Bladder', ['urinary bladder'], ['urinary bladder', 'vesica'], 0xdccfb2,
-  'A muscular bag behind the pubic bone. It stores urine and squeezes it out through the urethra. As it fills, it rises up into the abdomen.');
+  'A muscular bag behind the pubic bone. It stores urine and squeezes it out through the urethra. As it fills, it expands like a balloon.'); // a balloon-shaped organ that expands as it fills (NIDDK, The urinary tract and how it works)
 o('urethra', 'Urethra', ['urethra'], [], 0xd0bf9e,
   'The tube that carries urine from the bladder out of the body. In men it runs through the prostate and the penis and also carries semen. In women it is short, one reason they get bladder infections more often.');
 o('prostate', 'Prostate', ['prostate'], ['prostate gland'], 0xc79a8c,
@@ -153,7 +153,7 @@ o('vas-deferens', 'Vas deferens', ['ductus deferens'], ['ductus deferens', 'defe
 o('epididymis', 'Epididymis', ['epididymis'], ['epididymides'], 0xcba08e,
   'A tightly coiled tube on the back of each testis. Sperm mature and are stored here. Its name is Greek for upon the twins, an old word for the testes.');
 o('testes', 'Testes', ['testis'], ['testis', 'testicle', 'testicles'], 0xd9b3a4,
-  'The two male sex glands, in the scrotum, where they stay a little cooler than the body. They make sperm and the hormone testosterone. They form in the abdomen and descend before birth.', many);
+  'The two male sex glands, in the scrotum, where they stay a little cooler than the body. They make sperm and the hormone testosterone. They form in the abdomen and usually descend before birth.', many); // usually complete by birth (Rey & Grinspon 2024); in the last two months before birth or shortly after (SEER)
 o('penis', 'Penis', ['penis'], [], 0xd3a696,
   'The male organ through which urine and semen leave the body. Its spongy tissue fills with blood to make it erect.');
 
@@ -174,10 +174,10 @@ const MAIN = [
   { id: 'aorta', name: 'Aorta', of: ['ascending-aorta', 'aortic-arch', 'thoracic-aorta', 'abdominal-aorta'], single: true, also: ['main artery'],
     blurb: 'The largest artery. It rises from the left ventricle, arches over the heart and runs down in front of the spine, and every artery of the body except those to the lungs branches from it.' },
   { id: 'venae-cavae', name: 'Venae cavae', of: ['svc', 'ivc'], also: ['vena cava', 'venae cavae', 'caval veins', 'superior vena cava', 'inferior vena cava'],
-    blurb: 'The two largest veins. The superior vena cava brings blood from the head and arms, the inferior vena cava from the abdomen and legs; both empty into the right atrium.' },
+    blurb: 'The two great veins. The superior vena cava brings blood from the head and arms, the inferior vena cava from the abdomen and legs; both empty into the right atrium.' },
   'thymus', 'esophagus', 'stomach', 'liver', 'gallbladder', 'pancreas', 'spleen',
   { id: 'small-intestine', name: 'Small intestine', of: ['duodenum', 'jejunum-ileum'], single: true, also: ['small bowel', 'small intestines', 'duodenum', 'jejunum', 'ileum'],
-    blurb: 'The narrow gut coiled in the middle of the abdomen: the duodenum, then the jejunum and the ileum. Food is broken down here and nearly all of it absorbed. Tiny finger-like villi line it, greatly enlarging the surface that takes food in.' },
+    blurb: 'The narrow gut coiled in the middle of the abdomen: the duodenum, then the jejunum and the ileum. Food is broken down here and most of its nutrients absorbed. Tiny finger-like villi line it, greatly enlarging the surface that takes food in.' },
   { id: 'large-intestine', name: 'Large intestine', of: ['ascending-colon', 'transverse-colon', 'descending-colon', 'sigmoid-colon'], single: true, also: ['colon', 'large bowel', 'large intestines', 'bowel'],
     blurb: 'The wide gut framing the small intestine: the colon runs up the right side, across and down the left. It takes water and salts out of what is left of the food and forms the stool, with the help of trillions of bacteria.' },
   'appendix', 'rectum', 'kidneys', 'adrenals', 'ureters', 'bladder', 'urethra', 'prostate',
@@ -191,18 +191,18 @@ const byId = new Map(EVERY.map((d) => [d.id, d]));
 // in src/engine.js), by item id: [label, value]: sizes and lengths stand beside the name as
 // numbers and not in the text. Standard adult values, rounded as textbooks give them.
 const STATS = {
-  brain: [['Weight', '1.4 kg'], ['Neurons', '86 billion'], ['Body’s energy', '20%']],
-  eyes: [['Across', '24 mm']],
+  brain: [['Weight', '1.2–1.4 kg'], ['Neurons', '86 billion'], ['Body’s energy', '20%']], // an adult's, Pirozzi et al. 2018; 1.4 kg is young men's
+  eyes: [['Front to back', '24 mm']], // about 23.6 mm in young adults: Nilagiri et al. 2023
   tongue: [['Muscles', '8 pairs']],
-  'salivary-glands': [['Pairs', '3'], ['Saliva', '1 L/day']],
+  'salivary-glands': [['Pairs', '3'], ['Saliva', '0.5–1.5 L/day']], // Vanelli et al. 2026; Abd El-Aziz and Singh 2026
   larynx: [['Cartilages', '9']],
   'larynx-main': [['Cartilages', '9']],
   parathyroids: [['Glands', '4']],
-  trachea: [['Length', '11 cm'], ['Rings', '16–20']],
-  lungs: [['Air sacs', '300 million'], ['Right lobes', '3'], ['Left lobes', '2']],
+  trachea: [['Length', '11 cm'], ['Rings', '14–22']], // counts differ: Soriano et al. 2021; Fockens et al. 2021
+  lungs: [['Air sacs', '480 million'], ['Right lobes', '3'], ['Left lobes', '2']],
   'left-ventricle': [['Pumps', '70 mL/beat']],
   heart: [['Chambers', '4'], ['Beats', '100,000/day'], ['Pumps', '5 L/min']],
-  aorta: [['Across', '2–3 cm']],
+  aorta: [['Across', '1.5–3 cm']], // about 3 cm near the heart (Wu et al. 2023), 1.4-1.9 cm low in the belly (Kim, Cho and Joh 2026)
   'ascending-aorta': [['Length', '5 cm']],
   'aortic-arch': [['Branches', '3']],
   svc: [['Length', '7 cm']],
@@ -210,16 +210,16 @@ const STATS = {
   esophagus: [['Length', '25 cm']],
   liver: [['Weight', '1.5 kg']],
   gallbladder: [['Length', '7–10 cm'], ['Holds', '30–50 mL']],
-  pancreas: [['Length', '12–15 cm']],
+  pancreas: [['Length', '12–20 cm']], // sources differ: 12-15 (Orellana-Donoso et al. 2023), 14-18 (Dolenšek et al. 2015), 15-20 (Mihoc et al. 2024)
   duodenum: [['Length', '25 cm']],
   'jejunum-ileum': [['Length', '6 m']],
   'small-intestine': [['Length', '6–7 m']],
   'large-intestine': [['Length', '1.5 m']],
   kidneys: [['Filters', '180 L/day'], ['Urine', '1–2 L/day']],
-  ureters: [['Length', '25 cm']],
+  ureters: [['Length', '25–30 cm']], // about 25 cm (SEER), 25-30 cm (Casarin et al. 2024; Talwar et al. 2025)
   rectum: [['Length', '12 cm']],
-  bladder: [['Holds', '0.5 L']],
-  urethra: [['In men', '20 cm'], ['In women', '4 cm']],
+  bladder: [['Holds', '0.3–0.5 L']], // 300-500 mL before the urge to empty (Hafid et al. 2023); 1.5-2 cups (NIDDK)
+  urethra: [['In men', '20 cm'], ['In women', '3–4 cm']], // women 3-4 cm (SEER), 3.4 cm on average in one MRI study (Li et al. 2026)
   epididymis: [['Uncoiled', '6 m']],
 };
 const item = (d, bases, plural) => ({
