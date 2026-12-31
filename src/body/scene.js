@@ -2009,6 +2009,10 @@ export function createBody({ game: firstGame, stage, overlay }) {
   });
   // An organ that moves in life moves here once it is open (motion.js), with its controls.
   const motionBar = createMotionBar($('play'), { on, redraw: () => requestRender(), begun: () => { if (within && within.breath) makeRoom(); } });
+  let heartPlayback = 1;
+  function syncHeartbeat() {
+    if (within?.organ === INSIDES.heart) within.motion?.setPlayback(heartPlayback);
+  }
   // What flows through it (flow.js) has a switch there, and the choice is kept from one visit to the next.
   const FLOW_KEY = 'body-flow-v1';
   let flowOn = false;
@@ -2130,6 +2134,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
       flying = reducedMotion ? 0 : 900;
       // Seen from the side it is opened on, wherever the body's pose has turned that.
       const face = new Vector3(...organ.look).transformDirection(within.body.matrix);
+      syncHeartbeat();
       motionBar.show(within.motion, flowSwitch()); // (it waits for play)
       Object.assign(views, { box: b, open: to, flow: null });
       const side = { yaw: Math.atan2(face.x, face.z), pitch: clamp(Math.asin(face.y), -MAX_PITCH, MAX_PITCH) };
@@ -2438,6 +2443,10 @@ export function createBody({ game: firstGame, stage, overlay }) {
 
   const api = {
     ready,
+    applyPip(settings) {
+      heartPlayback = Number.isFinite(settings?.heartbeat) ? clamp(settings.heartbeat, 0.25, 2) : 1;
+      syncHeartbeat();
+    },
     get items() { return items; },
     norm,
     configure(q, opt) { setLevel(!!opt); },

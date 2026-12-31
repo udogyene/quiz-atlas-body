@@ -134,6 +134,7 @@ const SLOW = [45, 8]; // this many drawings in a row, each taking longer than th
 export function createClock(course, put = () => {}) {
   const speeds = course.speeds;
   let speed = speeds.find((s) => s.id === course.first), phase = 0, playing = false;
+  let playback = 1; // scales elapsed time only, so shapes and flow still use the chosen physical rate
   let amount = 0, toward = 0; // how much of the motion there is: it comes on and dies away, never jumps
   let pace = 0, slowRun = 0, last = 0, drawn = 0, owed = true, wasDrawn = false;
   const show = () => { put(api); owed = true; };
@@ -150,11 +151,17 @@ export function createClock(course, put = () => {}) {
     get playing() { return playing; },
     get phase() { return phase; },
     get speed() { return speed; },
+    get playback() { return playback; },
     get amount() { return amount; },
     get pace() { return pace; },
     onchange: null, // called when it starts, stops or changes speed
     play() { playing = true; toward = 1; slowRun = 0; if (api.onchange) api.onchange(); },
     pause() { playing = false; if (api.onchange) api.onchange(); },
+    setPlayback(value) {
+      if (value === playback) return;
+      playback = value;
+      if (api.onchange) api.onchange();
+    },
     setSpeed(id) {
       const next = speeds.find((s) => s.id === id);
       if (!next) return;
@@ -175,7 +182,7 @@ export function createClock(course, put = () => {}) {
       if (wasDrawn && playing) { if (dt > SLOW[0]) { if (++slowRun >= SLOW[1] && pace < PACES.length - 1) { pace++; slowRun = 0; } } else slowRun = 0; }
       wasDrawn = false;
       if (amount !== toward) { amount = toward > amount ? Math.min(toward, amount + dt / 180) : Math.max(toward, amount - dt / 220); show(); }
-      if (playing) { phase = (phase + dt / (course.cycle(speed.rate) * speed.slow)) % 1; show(); }
+      if (playing) { phase = (phase + dt * playback / (course.cycle(speed.rate) * speed.slow)) % 1; show(); }
       if (!owed || (playing && now - drawn < PACES[pace] - 4)) return false;
       owed = false;
       drawn = now;

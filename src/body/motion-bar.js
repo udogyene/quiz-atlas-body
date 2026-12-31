@@ -34,11 +34,16 @@ export function createMotionBar(parent, { redraw, on, begun = null }) {
     if (icon !== now) { icon = now; play.innerHTML = ICONS[now]; }
     play.setAttribute('aria-label', (motion.playing ? 'Pause' : 'Play') + ' the ' + word);
     speed.textContent = motion.speed.label;
-    speed.setAttribute('aria-label', `Speed: ${motion.speed.label}, ${motion.speed.sub}`);
+    const playback = motion.playback !== 1 ? `${Number(motion.playback.toFixed(2))}× playback` : '';
+    if (playback) {
+      const note = el('small', 'motion-playback', speed, { textContent: playback });
+      note.style.cssText = 'display:block; font-size:10px; letter-spacing:0; margin-top:3px';
+    }
+    speed.setAttribute('aria-label', `Speed: ${motion.speed.label}, ${motion.speed.sub}${playback ? ', ' + playback : ''}`);
     for (const b of speeds.children) b.setAttribute('aria-pressed', String(b.dataset.id === motion.speed.id));
     const waits = !flow || !!(flow.waits && flow.waits()); // (what flows only while the rest moves has no switch before that)
     flowBtn.hidden = waits;
-    strip.hidden = (motion.playing && motion.speed.slow === 1) || !!(flow && waits);
+    strip.hidden = (motion.playing && motion.playback >= motion.speed.slow) || !!(flow && waits);
     if (flow) { flowBtn.setAttribute('aria-pressed', String(flow.on)); flowBtn.setAttribute('aria-label', flow.label || `Show the way the ${flow.word} takes`); }
     key.hidden = waits || !flow.on;
     at = -1;
