@@ -565,9 +565,9 @@ export function createBody({ game: firstGame, stage, overlay }) {
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
     const oldBase = baseShift;
-    const wasHome = view.dist >= homeDist * 0.98;
+    const oldHome = homeDist;
     measure();
-    if (wasHome) view.dist = homeDist;
+    if (oldHome !== homeDist && view.dist >= oldHome * 0.98) view.dist = homeDist;
     if (framed && quiz.selected) refit();
     else if (!spring.active && view.shift === oldBase) view.shift = baseShift; // keep a framed view as it is
     if (!spring.active) limit();
@@ -953,7 +953,8 @@ export function createBody({ game: firstGame, stage, overlay }) {
   const inGroups = (...groups) => (m) => m.userData.shown && groups.includes(m.userData.part.group);
   // For a limb, the one on the camera's side; seen from the front or back, the left.
   const nearSide = () => (Math.sin(view.yaw) < -0.3 ? 'right' : 'left');
-  const oneSide = (m) => m.userData.part.side === nearSide();
+  // Once locked, keep that limb even after turning to its far side or changing layers.
+  const limb = (...groups) => (side) => meshes.filter(inGroups(...groups)).filter((m) => m.userData.part.side === side);
   // Organs: there are none in the limbs, so the buttons are the parts of the trunk. (Exploring,
   // the same when the organs are the one layer on; with other layers, the whole set.)
   const ORGAN_REGIONS = {
@@ -969,10 +970,10 @@ export function createBody({ game: firstGame, stage, overlay }) {
     // down into the chest: they go with the torso, so the head stays the size of the head.
     head: ['Head', 'the head', () => meshes.filter(showing() === 'nerves' ? inGroups('skull', 'teeth') : inGroups('skull', 'teeth', 'neck'))],
     torso: ['Torso', 'the torso', () => meshes.filter(inGroups('thorax', 'spine', 'shoulder', 'pelvis', 'back', 'abdomen', ...(showing() === 'nerves' ? ['neck'] : [])))],
-    arm: ['Arm', 'the arm', () => meshes.filter(inGroups('arm', 'hand')).filter(oneSide)],
-    hand: ['Hand', 'the hand', () => meshes.filter(inGroups('hand')).filter(oneSide)],
-    leg: ['Leg', 'the leg', () => meshes.filter(inGroups('leg', 'foot')).filter(oneSide)],
-    foot: ['Foot', 'the foot', () => meshes.filter(inGroups('foot')).filter(oneSide)],
+    arm: ['Arm', 'the arm', limb('arm', 'hand')],
+    hand: ['Hand', 'the hand', limb('hand')],
+    leg: ['Leg', 'the leg', limb('leg', 'foot')],
+    foot: ['Foot', 'the foot', limb('foot')],
   };
   // Which way the body is shown, for what follows from it here: the quiz's key or, exploring, the
   // one layer that is on ('mixed' for more).
@@ -1001,13 +1002,15 @@ export function createBody({ game: firstGame, stage, overlay }) {
     if (lock) unlockBtn.textContent = `Around ${lock.name}  \u2715`;
     for (const b of regionBtns) b.setAttribute('aria-pressed', String(!!lock && b.dataset.r === lock.key));
   }
-  function lockOn(key) {
-    if (!REGIONS[key]) return;
+  function lockOn(key, side = nearSide()) {
+    if (!REGIONS[key]?.[2]) return;
     settle();
     const [, name, list] = REGIONS[key];
-    const b = boxOf(list());
+    const parts = list(side);
+    if (!parts.length) return;
+    const b = boxOf(parts);
     const size = b.getSize(new Vector3()).length();
-    lock = { key, name, part: new Set(list()), center: b.getCenter(new Vector3()), reach: size * 0.45, maxDist: homeDist };
+    lock = { key, side, name, part: new Set(parts), center: b.getCenter(new Vector3()), reach: size * 0.45, maxDist: homeDist };
     for (const m of meshes) if (m.userData.part.kind === 'skin') lock.part.add(m); // the body's outline stays as it is
     refade();
     const to = fit(b, 1.2); // limited by the new lock, so it stays on the part
@@ -1244,6 +1247,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
     pointers.clear();
     pinch = null;
     gesture = null;
+    gestureDist = 0;
     canvas.classList.remove('dragging');
   }
   on(canvas, 'pointerleave', (e) => { if (e.pointerType === 'mouse' && !pointers.size) { hoverAt = [-1e5, -1e5]; requestRender(); } });
@@ -1255,9 +1259,11 @@ export function createBody({ game: firstGame, stage, overlay }) {
     game.pick(e.clientX, e.clientY);
   });
 
+  let lastWheel = -Infinity;
   on(canvas, 'wheel', (e) => {
     e.preventDefault();
     const now = performance.now();
+    lastWheel = now;
     if (flying || now - wheeled < 180) { wheeled = now; return; }
     stopMotion();
     framed = null;
@@ -1277,7 +1283,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
     limit();
     requestRender();
   });
-  on(canvas, 'gestureend', (e) => e.preventDefault());
+  on(canvas, 'gestureend', (e) => { e.preventDefault(); gestureDist = 0; });
 
   on($('zoom-in'), 'click', () => { framed = null; flyTo(limited({ ...view, dist: Math.max(closest(), view.dist * 0.55) }), 260); });
   on($('zoom-out'), 'click', () => { framed = null; flyTo(limited({ ...view, dist: Math.min(homeDist * 1.15, view.dist / 0.55) }), 260); });
@@ -1483,12 +1489,15 @@ export function createBody({ game: firstGame, stage, overlay }) {
   // Moves the body into a pose ('' or null: back to the way it stands). `ms`: how long to take;
   // left out, a second or two by how far the joints have to go.
   let asked = 0; // the latest pose asked for, while the joints for it are fetched
+  let preparingPose = false;
   // (Gives a promise: of true once the body is on its way, false if there is no such pose; it
   // fails if the joints of a layer could not be fetched.)
   function setPose(id, ms) {
-    const mine = ++asked;
     if (!rig || disposed || within || (id && !POSES.some((p) => p.id === id))) return Promise.resolve(false); // (an opened organ stays where it was opened)
-    return readyPoses().then(() => (mine !== asked || disposed || within ? false : startPose(id, ms)));
+    const mine = ++asked;
+    preparingPose = true;
+    return readyPoses().then(() => (mine !== asked || disposed || within ? false : startPose(id, ms)))
+      .finally(() => { if (mine === asked) preparingPose = false; });
   }
   // The joints of every layer in the scene: fetched the first time they are wanted.
   // (With the muscles', how far each pose stretches and works them; the same file.)
@@ -1828,7 +1837,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
     if (lock) {
       // (The part locked on keeps its meshes, of whichever layers now show.)
       const [, , list] = REGIONS[lock.key] || [];
-      if (list) { lock.part = new Set(list()); for (const m of meshes) if (m.userData.part.kind === 'skin') lock.part.add(m); } else lock = null;
+      if (list) { lock.part = new Set(list(lock.side)); for (const m of meshes) if (m.userData.part.kind === 'skin') lock.part.add(m); } else lock = null;
       syncLock();
     }
     setPeel(peel);
@@ -2300,6 +2309,28 @@ export function createBody({ game: firstGame, stage, overlay }) {
     return false; // (the pinch goes on until everything is ready to open)
   }
 
+  // A preview refresh waits for the body to settle and for any open organ to close. Restore
+  // the pose before rebuilding a lock: both its centre and its reach depend on the pose.
+  const viewBusy = () => pointers.size > 0 || gestureDist > 0 || performance.now() - lastWheel < 180 ||
+    !!inertia || spring.active || preparingPose || !!move || !!tinting || !!within || [...layersOn].some((k) => !here.has(k));
+  const captureView = () => ({ ...view, pose: posture ? posture.id : '', lock: lock && { key: lock.key, side: lock.side }, peel, xray });
+  async function restoreView(saved) {
+    if (disposed || !EXPLORE || within || !saved || ![...MOVES, 'shift'].every((k) => Number.isFinite(saved[k]))) return;
+    const { yaw, tx, ty, tz, dist, shift, pitch, pose } = saved;
+    if (pose !== (posture ? posture.id : '') && !(await setPose(pose, 0))) return;
+    if (disposed || !EXPLORE || within) return;
+    stopMotion();
+    framed = null;
+    measure();
+    unlock();
+    if (saved.lock) lockOn(saved.lock.key, saved.lock.side);
+    if (peelable.length && Number.isInteger(saved.peel)) setPeel(clamp(saved.peel, 0, PEEL_TEXT.length - 1));
+    if (skullSolid()) setXray(!!saved.xray);
+    spring.jump(limited({ yaw, tx, ty, tz, dist, shift: clamp(shift, -H / 2, H / 2), pitch }));
+    applyCamera();
+    requestRender();
+  }
+
   // ---------------------------------------------------------------- a quiz on one layer
   function enter(key, g) {
     return Promise.all([ready, ensure(key)]).then(() => {
@@ -2438,7 +2469,7 @@ export function createBody({ game: firstGame, stage, overlay }) {
       }
     },
     explore: {
-      setLayers, hitsAt, about, select, alive, find, turnTo, reach, layersFor, get moving() { return spring.active || !!descent; },
+      setLayers, hitsAt, about, select, alive, find, turnTo, reach, layersFor, captureView, restoreView, viewBusy, get moving() { return spring.active || !!descent; },
       // The poses there are, moving into one ('' for the way the body stands), and the one it is in.
       poses: POSES.map((p) => ({ id: p.id, name: p.name, sanskrit: p.sanskrit })),
       setPose,
