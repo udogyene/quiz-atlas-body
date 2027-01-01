@@ -2478,6 +2478,8 @@ export function createBody({ game: firstGame, stage, overlay }) {
       }
     },
     explore: {
+      zoom(factor) { framed = null; flyTo(limited({...view,dist:view.dist*factor}),260); }, pan, reset() { framed = null; flyTo(homeView()); },
+
       setLayers, hitsAt, about, select, alive, find, turnTo, reach, layersFor, captureView, restoreView, viewBusy, get moving() { return spring.active || !!descent; },
       // The poses there are, moving into one ('' for the way the body stands), and the one it is in.
       poses: POSES.map((p) => ({ id: p.id, name: p.name, sanskrit: p.sanskrit })),
